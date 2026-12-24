@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A tear-off calendar page: binding, page, next date and the ones after it. -->
+    <path android:fillColor="#FFFFFF" android:pathData="M36,38h36a4,4 0 0 1 4,4v30a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-30a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M42,30h4v6h-4zM62,30h4v6h-4z" />
+    <path android:fillColor="#D2341B" android:pathData="M38,45h16v16h-16z" />
+    <path android:fillColor="#D2341B" android:pathData="M59,45h11v4h-11zM59,53h11v4h-11zM38,66h32v4h-32z" />
+</vector>

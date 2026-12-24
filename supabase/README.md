@@ -25,6 +25,7 @@ Other users never query `events` or `birthdays` directly. The app calls these fu
 - `ensure_profile()` creates the caller's calendar profile; call it after every sign-in.
 - `request_connection(target_email)` sends a request to a calendar user; it returns nothing either way, so it can't reveal who has an account.
 - `accept_connection(connection_id)` accepts a request addressed to you.
+- `get_connections()` returns accepted connections and requests waiting for the caller's answer, with name and email. Requests the caller sent are not listed until accepted.
 - `get_shared_events(from_ts, to_ts)` returns connections' shared events; busy/free shares come back as "Busy" with no location.
 - `get_shared_birthdays()` returns connections' shared birthdays.
 - `delete_my_account()` deletes all of the caller's calendar data. It deletes the sign-in account too, unless the caller still has Sofiacirkel data (circle memberships, ratings, added books, circles or invite links), in which case the account stays for that app.
