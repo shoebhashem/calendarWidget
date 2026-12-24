@@ -60,7 +60,8 @@ android {
                 it.systemProperty("roborazzi.test.record", "true")
                 it.systemProperty(
                     "robolectric.dependency.repo.url",
-                    providers.gradleProperty("robolectric.repo").getOrElse("https://repo1.maven.org/maven2"),
+                    // Same mirror as in settings.gradle.kts, for the Android image tests run on.
+                    "https://maven-central.storage-download.googleapis.com/maven2",
                 )
                 it.maxHeapSize = "3g"
             }
