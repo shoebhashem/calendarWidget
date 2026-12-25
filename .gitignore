@@ -13,3 +13,7 @@ local.properties
 iosApp/**/xcuserdata/
 iosApp/**/DerivedData/
 *.xcworkspace/xcuserdata/
+
+# Play upload key
+*.p12
+*.jks

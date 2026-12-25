@@ -38,6 +38,18 @@ installable debug APK and the screenshots to the run.
 
 Or open the project in Android Studio and run the `androidApp` configuration.
 
+## Release to Google Play
+
+The app goes to Play's internal testing track. Raise `versionCode` in `androidApp/build.gradle.kts`
+for every upload, then build the signed bundle with the upload key, which is not in this repository:
+
+```
+UPLOAD_KEYSTORE=/path/to/upload-keystore.p12 UPLOAD_KEYSTORE_PASSWORD=... ./gradlew :androidApp:bundleRelease
+```
+
+The bundle lands in `androidApp/build/outputs/bundle/release/`. Google re-signs it with the app
+signing key that Play keeps.
+
 ## How dates get to the screen
 
 - **This phone's calendars** are read fresh every time. **Birthdays** are stored on the phone.
