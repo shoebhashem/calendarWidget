@@ -15,8 +15,10 @@ android {
         applicationId = "com.calendarwidget.android"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // Play needs a higher code for every upload. GitHub Actions passes its run number.
+        val buildNumber = providers.environmentVariable("BUILD_NUMBER").orNull?.toInt()
+        versionCode = buildNumber ?: 1
+        versionName = "0.1.${buildNumber ?: 0}"
     }
 
     androidResources {
