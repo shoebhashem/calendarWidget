@@ -14,12 +14,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
@@ -57,7 +55,6 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.time.Instant
 
@@ -96,19 +93,14 @@ private val CardMuted = Color(0xFF5A5C68)
 private val OnSky = Color.White
 private val Rain = Color(0xFF8EC9FF)
 
-private val SUN_RADIUS = 15.dp
-
 /** Hours of dawn and dusk that are blended on either side. */
 private const val DAWN_SPREAD = 2.4f
 
 /** How far a cloud reaches above its centre, as a share of its width. */
 private const val CLOUD_RISE = 0.35f
 
-/** Highest sun shown at full height; the root in [sunHeight] keeps low winter suns visible. */
-private const val HIGH_SUN = 62.0
-
 /**
- * Draws the timeline: sky, sun, moon, weather, events and hours. The app and
+ * Draws the timeline: sky, moon, weather, events and hours. The app and
  * the widget share it. Drawing only covers the visible hours, so the timeline
  * can be as long as needed.
  */
@@ -148,7 +140,7 @@ class TimelinePainter(
 
     /**
      * [scroll] is how many pixels the left edge lies after midnight today.
-     * Sun and cards stay below [contentTop], which is left for text on top.
+     * Clouds and cards stay below [contentTop], which is left for text on top.
      */
     fun DrawScope.paint(scroll: Float, contentTop: Float) {
         val view = View(scroll, contentTop, size.height - style.landHeight.toPx(), size)
@@ -156,7 +148,7 @@ class TimelinePainter(
         stars(view)
         // A low widget has no sky left below its text.
         val roomy = view.ground - view.top > 40.dp.toPx()
-        if (roomy) sunAndMoon(view)
+        if (roomy) moons(view)
         hills(view, base = view.ground - 14.dp.toPx(), swing = 11.dp.toPx(), wave = 210.dp.toPx(), speed = 0.45f, land = false)
         if (roomy) clouds(view)
         hills(view, base = view.ground, swing = 4.dp.toPx(), wave = 260.dp.toPx(), speed = 1f, land = true)
@@ -172,7 +164,6 @@ class TimelinePainter(
         val lastHour = (scroll + size.width) / hourPx
         fun x(hour: Float) = hour * hourPx - scroll
         fun hour(x: Float) = (x + scroll) / hourPx
-        fun sunY(altitude: Double) = ground - (ground - top - SUN_RADIUS.value * density.density * 1.2f) * sunHeight(altitude)
     }
 
     // Sky
@@ -233,28 +224,10 @@ class TimelinePainter(
         }
     }
 
-    private fun DrawScope.sunAndMoon(view: View) {
-        val arc = Path()
-        var drawing = false
-        var x = 0f
-        while (x <= size.width) {
-            val altitude = data.altitude(view.hour(x))
-            if (altitude > 0) {
-                if (drawing) arc.lineTo(x, view.sunY(altitude)) else arc.moveTo(x, view.sunY(altitude))
-                drawing = true
-            } else {
-                drawing = false
-            }
-            x += 4.dp.toPx()
-        }
-        val dash = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 6.dp.toPx()))
-        drawPath(arc, OnSky.copy(alpha = 0.55f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash))
-
+    /** There is no sun in the sky: next to rain or clouds it looked like part of the forecast. */
+    private fun DrawScope.moons(view: View) {
         forEachDay(view, margin = 4f) { _, start, end ->
-            val noon = highest(start, end)
-            val altitude = data.altitude(noon)
-            if (altitude > 0) sun(Offset(view.x(noon), view.sunY(altitude)), 1 - 0.55f * cloudiness(noon))
-            val midnight = noon + 12
+            val midnight = highest(start, end) + 12
             if (data.altitude(midnight) < -4) {
                 val height = view.top + (view.ground - view.top) * 0.24f
                 moon(Offset(view.x(midnight), height), data.instant(midnight), 1 - 0.6f * cloudiness(midnight), midnight)
@@ -262,6 +235,7 @@ class TimelinePainter(
         }
     }
 
+    /** The hour when the sun is highest. */
     private fun highest(start: Float, end: Float): Float {
         var best = start
         var hour = start
@@ -270,26 +244,6 @@ class TimelinePainter(
             hour += 0.25f
         }
         return best
-    }
-
-    private fun DrawScope.sun(center: Offset, strength: Float) {
-        val radius = SUN_RADIUS.toPx()
-        val glow = radius * 4.2f
-        drawCircle(
-            Brush.radialGradient(
-                0f to theme.sun.copy(alpha = 0.75f * strength),
-                0.35f to theme.sun.copy(alpha = 0.28f * strength),
-                1f to theme.sun.copy(alpha = 0f),
-                center = center, radius = glow,
-            ),
-            glow, center,
-        )
-        drawCircle(
-            Brush.verticalGradient(
-                listOf(lerp(theme.sun, Color.White, 0.55f), theme.sun), center.y - radius, center.y + radius,
-            ),
-            radius, center,
-        )
     }
 
     private fun DrawScope.moon(center: Offset, at: Instant, strength: Float, hour: Float) {
@@ -664,8 +618,6 @@ class TimelinePainter(
 
     private fun measure(value: String, style: TextStyle) = measurer.measure(value, style, maxLines = 1, softWrap = false, density = density)
 }
-
-private fun sunHeight(altitude: Double): Float = sqrt((altitude / HIGH_SUN).coerceIn(0.0, 1.0)).toFloat()
 
 /** A flat-bottomed cloud around [center]. */
 private fun cloudShape(center: Offset, width: Float): Path {
