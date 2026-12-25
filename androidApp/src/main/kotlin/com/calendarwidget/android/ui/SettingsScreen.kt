@@ -34,12 +34,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.calendarwidget.android.R
+import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.shared.sky.Place
 import java.net.URLEncoder
 
 interface SettingsActions {
     fun addWidget()
     fun setCalendarEnabled(key: String, enabled: Boolean)
     fun allowCalendar()
+    fun setTheme(theme: SkyTheme)
+    fun usePhoneLocation()
+    fun setPlace(place: Place)
+    suspend fun searchPlaces(name: String): List<Place>
     fun openLink(url: String)
     fun setDisplayName(name: String)
     fun signOut()
@@ -56,6 +62,10 @@ fun SettingsScreen(
 ) {
     Scaffold(bottomBar = bottomBar) { padding ->
         ScrollingColumn(padding) {
+            SectionTitle(stringResource(R.string.settings_theme))
+            ThemePicker(upcoming.theme, actions::setTheme)
+            PlaceSection(upcoming, actions)
+
             SectionTitle(stringResource(R.string.settings_widget))
             BodyText(stringResource(R.string.settings_widget_body))
             if (canAddWidget) {

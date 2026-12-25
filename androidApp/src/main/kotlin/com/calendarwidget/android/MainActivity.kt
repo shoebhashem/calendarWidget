@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
@@ -33,6 +34,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.calendarwidget.android.data.AndroidDeviceCalendars
+import com.calendarwidget.android.data.PhoneLocation
+import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.TimelineState
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.BirthdayScreen
 import com.calendarwidget.android.ui.ConnectionScreen
@@ -51,6 +55,7 @@ import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.sharing.Connection
 import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
+import com.calendarwidget.shared.sky.Place
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.datetime.toJavaLocalDate
 
@@ -62,7 +67,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
-        setContent { AppTheme { App(upcoming, people) } }
+        setContent {
+            val state by upcoming.state.collectAsStateWithLifecycle()
+            AppTheme(state.theme) { App(upcoming, people) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -90,7 +98,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val route: String, val label: Int, val icon: Int) {
-    UPCOMING("upcoming", R.string.nav_upcoming, R.drawable.ic_event),
+    UPCOMING("upcoming", R.string.nav_upcoming, R.drawable.ic_upcoming),
     PEOPLE("people", R.string.nav_people, R.drawable.ic_people),
     SETTINGS("settings", R.string.nav_settings, R.drawable.ic_settings),
 }
@@ -98,6 +106,7 @@ private enum class Tab(val route: String, val label: Int, val icon: Int) {
 @Composable
 private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
     val nav = rememberNavController()
+    val timeline = remember { TimelineState() }
     val upcomingState by upcoming.state.collectAsStateWithLifecycle()
     val peopleState by people.state.collectAsStateWithLifecycle()
 
@@ -114,10 +123,17 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
     }
     val askForCalendar = { permission.launch(AndroidDeviceCalendars.PERMISSIONS) }
 
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Without it, a town can be picked in Settings.
+        if (granted) upcoming.setPlace(null) else nav.navigate(Tab.SETTINGS.route) { launchSingleTop = true }
+    }
+    val useLocation = { locationPermission.launch(PhoneLocation.PERMISSION) }
+
     val upcomingActions = object : UpcomingActions {
         override fun setFilter(filter: EntryFilter) = upcoming.setFilter(filter)
         override fun select(id: String?) = upcoming.select(id)
         override fun allowCalendar() = askForCalendar()
+        override fun usePhoneLocation() = useLocation()
         override fun addEvent() {
             if (upcomingState.calendarAccess) nav.navigate("event") else askForCalendar()
         }
@@ -154,6 +170,10 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
 
         override fun setCalendarEnabled(key: String, enabled: Boolean) = upcoming.setCalendarEnabled(key, enabled)
         override fun allowCalendar() = askForCalendar()
+        override fun setTheme(theme: SkyTheme) = upcoming.setTheme(theme)
+        override fun usePhoneLocation() = useLocation()
+        override fun setPlace(place: Place) = upcoming.setPlace(place)
+        override suspend fun searchPlaces(name: String) = upcoming.searchPlaces(name)
         override fun openLink(url: String) = openOutside(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         override fun setDisplayName(name: String) = people.setDisplayName(name)
         override fun signOut() = people.signOut()
@@ -167,7 +187,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
 
     NavHost(nav, startDestination = Tab.UPCOMING.route) {
         composable(Tab.UPCOMING.route) {
-            UpcomingScreen(upcomingState, upcomingActions) { BottomBar(nav, Tab.UPCOMING) }
+            UpcomingScreen(upcomingState, upcomingActions, timeline) { BottomBar(nav, Tab.UPCOMING) }
         }
         composable(Tab.PEOPLE.route) {
             PeopleScreen(

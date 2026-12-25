@@ -3,6 +3,8 @@ package com.calendarwidget.shared.data
 import com.calendarwidget.shared.calendar.PhoneCalendar
 import com.calendarwidget.shared.model.Birthday
 import com.calendarwidget.shared.sharing.SharedData
+import com.calendarwidget.shared.sky.Forecast
+import com.calendarwidget.shared.sky.Place
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -22,6 +24,11 @@ data class LocalData(
     val sentRequests: List<String> = emptyList(),
     /** The account whose uploaded birthdays were already merged into [birthdays]. */
     val mergedUserId: String? = null,
+    /** Where the timeline's sun and weather are for. Null until the user picks a place. */
+    val place: Place? = null,
+    val forecast: Forecast? = null,
+    /** Name of the colour theme; unknown names fall back to the default one. */
+    val theme: String? = null,
 ) {
     /** Until the user chooses, a calendar follows the phone's own calendar app. */
     fun isEnabled(calendar: PhoneCalendar): Boolean = calendarChoices[calendar.key] ?: calendar.visible

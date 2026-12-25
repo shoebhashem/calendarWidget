@@ -2,14 +2,23 @@ package com.calendarwidget.android.widget
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.util.TypedValue
+import android.widget.RemoteViews
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -18,8 +27,11 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
@@ -39,6 +51,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -51,66 +64,107 @@ import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.calendarwidget.android.EntryText
 import com.calendarwidget.android.MainActivity
 import com.calendarwidget.android.R
 import com.calendarwidget.android.calendarCore
+import com.calendarwidget.android.entryIcon
 import com.calendarwidget.android.sync.RefreshWorker
+import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.TIMELINE_DAYS
+import com.calendarwidget.android.timeline.TimelineData
+import com.calendarwidget.android.timeline.TimelineStyle
+import com.calendarwidget.android.ui.darkColors
 import com.calendarwidget.android.ui.filterLabel
+import com.calendarwidget.android.ui.lightColors
+import com.calendarwidget.shared.calendar.Countdown
+import com.calendarwidget.shared.calendar.countdown
+import com.calendarwidget.shared.calendar.nextUp
+import com.calendarwidget.shared.calendar.startsAt
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
-import com.calendarwidget.shared.model.EntryKind
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.isoDayNumber
-import kotlinx.datetime.minus
-import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
+import com.calendarwidget.shared.sky.Forecast
+import com.calendarwidget.shared.sky.Place
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
-private val Red = Color(0xFFD2341B)
-private val OnRed = ColorProvider(Color.White, Color.White)
-private val Background = ColorProvider(Color.White, Color(0xFF1C1C1C))
-private val TextColor = ColorProvider(Color(0xFF1A1A1A), Color(0xFFF2F2F2))
-private val Muted = ColorProvider(Color(0xFF5E5E5E), Color(0xFFB0B0B0))
-private val Accent = ColorProvider(Red, Color(0xFFFF8A73))
-private val OnAccent = ColorProvider(Color.White, Color(0xFF3A0A00))
-private val Clear = ColorProvider(Color.Transparent, Color.Transparent)
+/** Below this width there is only room for the countdown. */
+private val NARROW = 200.dp
 
-private val SMALL = DpSize(110.dp, 110.dp)
-private val WIDE = DpSize(220.dp, 110.dp)
-private val MEDIUM = DpSize(220.dp, 180.dp)
-private val LARGE = DpSize(220.dp, 400.dp)
+/** From this height the list is open until the user closes it. */
+private val TALL = 220.dp
+
+/** Low widgets show hours and days in one row. */
+private val LOW = 200.dp
+
+/** How tall the sky is while the list is open, depending on how much room that leaves for the list. */
+private val SKY_ABOVE_LONG_LIST = 208.dp
+private val SKY_ABOVE_SHORT_LIST = 160.dp
+private val LONG_LIST_FROM = 380.dp
+
+private val BAR_HEIGHT = 40.dp
+
+/** Height the countdown takes on top of the sky. */
+private val HEADER_HEIGHT = 58.dp
 
 /** Android passes every row to the launcher in one message of at most 1 MB, and a row takes about 5 KB. */
-private const val MAX_ROWS = 30
+private const val MAX_ROWS = 40
 
-data class WidgetData(val entries: List<CalendarEntry>, val today: LocalDate)
+/** After this long the widget returns from a later day to now. */
+private val LOOK_AHEAD_LIFETIME = 30.minutes
+
+data class WidgetData(
+    val entries: List<CalendarEntry>,
+    val now: Instant,
+    val zone: TimeZone = TimeZone.currentSystemDefault(),
+    val place: Place? = null,
+    val forecast: Forecast? = null,
+    val theme: SkyTheme = SkyTheme.DAWN,
+)
+
+/** What the user changed on one widget by tapping it. */
+data class WidgetView(
+    val filter: EntryFilter = EntryFilter.ALL,
+    /** Days the timeline was moved ahead. */
+    val day: Int = 0,
+    /** Null until the user opens or closes the list. */
+    val list: Boolean? = null,
+)
 
 class UpcomingWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, WIDE, MEDIUM, LARGE))
+    // The exact size, because the timeline is a picture made to fit.
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         load(context)
         provideContent {
             // A flow, so a widget that is already on screen picks up refreshAll().
             val current by data.collectAsState()
-            val filter = filterFrom(currentState<Preferences>()[FILTER_KEY])
-            current?.let { WidgetContent(it, filter) }
+            val state = currentState<Preferences>()
+            current?.let { WidgetContent(it, viewFrom(state, it.now)) }
         }
     }
 
     companion object {
         val FILTER_KEY = stringPreferencesKey("filter")
+        val DAY_KEY = intPreferencesKey("day")
+        val DAY_SET_KEY = longPreferencesKey("day-set")
+        val LIST_KEY = booleanPreferencesKey("list")
         private val data = MutableStateFlow<WidgetData?>(null)
 
         private suspend fun load(context: Context) {
-            val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-            data.value = WidgetData(context.calendarCore.upcoming(), today)
+            val core = context.calendarCore
+            val entries = core.upcoming()
+            val local = core.store.get()
+            data.value = WidgetData(
+                entries, Clock.System.now(), TimeZone.currentSystemDefault(),
+                local.place, local.forecast, SkyTheme.named(local.theme),
+            )
         }
 
         suspend fun refreshAll(context: Context) {
@@ -129,252 +183,289 @@ class UpcomingWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 }
 
-/** Tapping the filter moves to the next one, since widgets can't be swiped. */
+/** Tapping the filter moves to the next one. */
 class NextFilterAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) { state ->
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        change(context, glanceId) { state ->
             val next = (filterFrom(state[UpcomingWidget.FILTER_KEY]).ordinal + 1) % EntryFilter.entries.size
             state[UpcomingWidget.FILTER_KEY] = EntryFilter.entries[next].name
         }
-        UpcomingWidget().update(context, glanceId)
+}
+
+/** The arrows. Android keeps sideways swipes for its own home screen pages. */
+class MoveDayAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        change(context, glanceId) { state ->
+            state[UpcomingWidget.DAY_KEY] = parameters[DAY] ?: 0
+            state[UpcomingWidget.DAY_SET_KEY] = Clock.System.now().toEpochMilliseconds()
+        }
+
+    companion object {
+        val DAY = ActionParameters.Key<Int>("day")
     }
+}
+
+class ShowListAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        change(context, glanceId) { state -> state[UpcomingWidget.LIST_KEY] = parameters[SHOW] ?: true }
+
+    companion object {
+        val SHOW = ActionParameters.Key<Boolean>("show")
+    }
+}
+
+private suspend fun change(context: Context, id: GlanceId, block: (MutablePreferences) -> Unit) {
+    updateAppWidgetState(context, id) { block(it) }
+    UpcomingWidget().update(context, id)
 }
 
 internal fun filterFrom(name: String?): EntryFilter =
     EntryFilter.entries.firstOrNull { it.name == name } ?: EntryFilter.ALL
 
+private fun viewFrom(state: Preferences, now: Instant): WidgetView {
+    val movedAt = Instant.fromEpochMilliseconds(state[UpcomingWidget.DAY_SET_KEY] ?: 0)
+    return WidgetView(
+        filter = filterFrom(state[UpcomingWidget.FILTER_KEY]),
+        day = if (now - movedAt < LOOK_AHEAD_LIFETIME) state[UpcomingWidget.DAY_KEY] ?: 0 else 0,
+        list = state[UpcomingWidget.LIST_KEY],
+    )
+}
+
+private val White = ColorProvider(Color.White, Color.White)
+
+/** The app's colours for this theme, in light and dark mode. */
+private class WidgetColors(theme: SkyTheme) {
+    private val light = lightColors(theme)
+    private val dark = darkColors(theme)
+    val background = pick { it.surface }
+    val text = pick { it.onSurface }
+    val muted = pick { it.onSurfaceVariant }
+    val accent = pick { it.primary }
+    val chip = pick { it.primaryContainer }
+    val onChip = pick { it.onPrimaryContainer }
+
+    private fun pick(color: (ColorScheme) -> Color) = ColorProvider(color(light), color(dark))
+}
+
 @Composable
-fun WidgetContent(data: WidgetData, filter: EntryFilter) {
+fun WidgetContent(data: WidgetData, view: WidgetView) {
     val context = LocalContext.current
     val text = EntryText(context)
     val size = LocalSize.current
-    val entries = data.entries.filter(filter::matches).take(MAX_ROWS)
-    val next = entries.firstOrNull()
-
-    if (size.height < MEDIUM.height) {
-        Box(GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(20.dp).background(Red)) {
-            when {
-                next == null -> EmptyNext(filter)
-                size.width < WIDE.width -> SmallNext(next, data.today, text)
-                else -> Next(next, data.today, text, filter)
-            }
-        }
-        return
+    val colors = WidgetColors(data.theme)
+    val entries = data.entries.filter(view.filter::matches)
+    val next = entries.nextUp(data.now, data.zone)
+    val narrow = size.width < NARROW
+    val list = !narrow && (view.list ?: (size.height >= TALL))
+    val skyHeight = when {
+        !list -> size.height
+        size.height >= LONG_LIST_FROM -> SKY_ABOVE_LONG_LIST
+        size.height >= TALL -> SKY_ABOVE_SHORT_LIST
+        // Too low for both: the list takes the place of the timeline.
+        else -> 0.dp
     }
 
-    Column(GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(20.dp).background(Background)) {
-        Box(GlanceModifier.fillMaxWidth().background(Red)) {
-            if (next == null) EmptyNext(filter) else Next(next, data.today, text, filter)
+    Column(GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(colors.background)) {
+        if (skyHeight > 0.dp) {
+            Sky(data, entries, next, view, text, DpSize(size.width, skyHeight), narrow, list)
         }
-        if (size.height >= LARGE.height) MonthOverview(data.today, entries, text)
-        LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight().padding(vertical = 4.dp)) {
-            items(entries.drop(1), itemId = { it.id.hashCode().toLong() }) { entry ->
-                EntryRow(entry, data.today, text)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SmallNext(entry: CalendarEntry, today: LocalDate, text: EntryText) {
-    Column(GlanceModifier.fillMaxSize().padding(12.dp).clickable(openEntry(entry))) {
-        Text(
-            text = "${text.weekday(entry.date)} ${text.month(entry.date)}",
-            style = TextStyle(color = OnRed, fontSize = 13.sp),
-            maxLines = 1,
-        )
-        Text(
-            text = entry.date.day.toString(),
-            style = TextStyle(color = OnRed, fontSize = 34.sp, fontWeight = FontWeight.Bold),
-        )
-        Spacer(GlanceModifier.defaultWeight())
-        Text(
-            text = text.title(entry),
-            style = TextStyle(color = OnRed, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-            maxLines = 1,
-        )
-        Text(text.daysLeft(entry, today), style = TextStyle(color = OnRed, fontSize = 13.sp), maxLines = 1)
-    }
-}
-
-@Composable
-private fun Next(entry: CalendarEntry, today: LocalDate, text: EntryText, filter: EntryFilter) {
-    Column(GlanceModifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 14.dp)) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = text.daysLeft(entry, today),
-                style = TextStyle(color = OnRed, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            FilterButton(filter)
-        }
-        Row(
-            GlanceModifier.fillMaxWidth().clickable(openEntry(entry)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = entry.date.day.toString(),
-                    style = TextStyle(color = OnRed, fontSize = 36.sp, fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = "${text.weekday(entry.date)} ${text.month(entry.date)}",
-                    style = TextStyle(color = OnRed, fontSize = 12.sp),
-                )
-            }
-            Spacer(GlanceModifier.width(16.dp))
-            Column(GlanceModifier.defaultWeight()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (entry.kind == EntryKind.BIRTHDAY) {
-                        Cake(OnRed, 20)
-                        Spacer(GlanceModifier.width(6.dp))
-                    }
-                    Text(
-                        text = text.title(entry),
-                        style = TextStyle(color = OnRed, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                    )
+        if (list) {
+            ListBar(view.filter, colors)
+            LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                items(entries.filter { it != next || skyHeight == 0.dp }.take(MAX_ROWS), itemId = { it.id.hashCode().toLong() }) { entry ->
+                    EntryRow(entry, data, text, colors)
                 }
-                Text(text.details(entry), style = TextStyle(color = OnRed, fontSize = 13.sp), maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun EmptyNext(filter: EntryFilter) {
+private fun Sky(
+    data: WidgetData,
+    entries: List<CalendarEntry>,
+    next: CalendarEntry?,
+    view: WidgetView,
+    text: EntryText,
+    size: DpSize,
+    narrow: Boolean,
+    list: Boolean,
+) {
     val context = LocalContext.current
-    Column(GlanceModifier.fillMaxWidth().padding(12.dp)) {
-        FilterButton(filter)
-        Spacer(GlanceModifier.height(6.dp))
+    val style = if (size.height < LOW || narrow) TimelineStyle.LowWidget else TimelineStyle.Widget
+    val picture = remember(data, entries, view.day, size, context) {
+        val timeline = TimelineData(data.now, data.zone, if (narrow) emptyList() else entries, data.place, data.forecast)
+        timelineBitmap(context, timeline, data.theme, size, style, contentTop = HEADER_HEIGHT, view.day)
+    }
+    val open = next?.let { openEntry(it) } ?: actionStartActivity(Intent(context, MainActivity::class.java))
+    Box(GlanceModifier.fillMaxWidth().height(size.height)) {
+        Image(
+            provider = ImageProvider(picture),
+            contentDescription = context.getString(R.string.timeline_description),
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
+        )
+        Row(GlanceModifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, end = 8.dp)) {
+            Column(GlanceModifier.defaultWeight().clickable(open)) {
+                if (next == null) {
+                    Text(
+                        context.getString(R.string.widget_empty),
+                        style = TextStyle(color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                    )
+                } else {
+                    CountdownText(next, data, text, if (narrow) 24 else 26)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(entryIcon(next), White, 16)
+                        Spacer(GlanceModifier.width(5.dp))
+                        Text(
+                            // The date is on the timeline, except where there is no room for that.
+                            text = if (narrow) text.title(next) else "${text.title(next)} · ${text.shortDay(next.date)}",
+                            style = TextStyle(color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            if (!narrow) {
+                if (view.day > 0) {
+                    RoundButton(R.drawable.ic_prev, R.string.widget_back, moveTo(view.day - 1))
+                    Spacer(GlanceModifier.width(4.dp))
+                }
+                RoundButton(R.drawable.ic_next, R.string.widget_forward, moveTo(view.day + 1))
+                if (!list) {
+                    Spacer(GlanceModifier.width(4.dp))
+                    RoundButton(R.drawable.ic_down, R.string.widget_show_list, showList(true))
+                }
+            }
+        }
+    }
+}
+
+private fun moveTo(day: Int) =
+    actionRunCallback<MoveDayAction>(actionParametersOf(MoveDayAction.DAY to day.coerceIn(0, TIMELINE_DAYS - 2)))
+
+private fun showList(show: Boolean) = actionRunCallback<ShowListAction>(actionParametersOf(ShowListAction.SHOW to show))
+
+/** Ticks by itself during the last day. */
+@Composable
+private fun CountdownText(entry: CalendarEntry, data: WidgetData, text: EntryText, size: Int) {
+    val context = LocalContext.current
+    val left = entry.countdown(data.now, data.zone)
+    val start = entry.startsAt(data.zone)
+    if (left is Countdown.Hours && left.hours < 24 && start != null) {
+        val views = RemoteViews(context.packageName, R.layout.widget_countdown)
+        val until = (start - data.now).inWholeMilliseconds
+        views.setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + until, null, true)
+        views.setChronometerCountDown(R.id.countdown, true)
+        views.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, size.toFloat())
+        // Without a height it takes all there is, and pushes the title out.
+        val height = size * 1.25f * context.resources.configuration.fontScale
+        AndroidRemoteViews(views, GlanceModifier.fillMaxWidth().height(height.dp))
+    } else {
         Text(
-            text = context.getString(R.string.widget_empty),
-            style = TextStyle(color = OnRed, fontSize = 14.sp),
-            modifier = GlanceModifier.clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
+            text.countdown(entry, data.now, data.zone),
+            style = TextStyle(color = White, fontSize = size.sp, fontWeight = FontWeight.Bold),
+            maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun FilterButton(filter: EntryFilter) {
-    val context = LocalContext.current
-    val label = context.getString(filterLabel(filter))
+private fun RoundButton(icon: Int, label: Int, action: Action) {
+    val description = LocalContext.current.getString(label)
     Box(
         GlanceModifier
-            .height(32.dp)
-            .cornerRadius(16.dp)
-            .background(Color(0x33000000))
-            .padding(horizontal = 12.dp)
-            .clickable(actionRunCallback<NextFilterAction>())
-            .semantics { contentDescription = context.getString(R.string.widget_filter_description, label) },
+            .size(38.dp)
+            .cornerRadius(19.dp)
+            .background(Color(0x40000000))
+            .clickable(action)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
+    ) { Icon(icon, White, 17) }
+}
+
+/** The filter, and the button that closes the list again. */
+@Composable
+private fun ListBar(filter: EntryFilter, colors: WidgetColors) {
+    val context = LocalContext.current
+    val label = context.getString(filterLabel(filter))
+    Row(
+        GlanceModifier.fillMaxWidth().height(BAR_HEIGHT).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = TextStyle(color = OnRed, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Text(
+            context.getString(R.string.widget_list_title),
+            style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            modifier = GlanceModifier.defaultWeight(),
+            maxLines = 1,
+        )
+        Box(
+            GlanceModifier
+                .height(30.dp)
+                .cornerRadius(15.dp)
+                .background(colors.chip)
+                .padding(horizontal = 12.dp)
+                .clickable(actionRunCallback<NextFilterAction>())
+                .semantics { contentDescription = context.getString(R.string.widget_filter_description, label) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, style = TextStyle(color = colors.onChip, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        }
+        Box(
+            GlanceModifier
+                .size(38.dp)
+                .clickable(showList(false))
+                .semantics { contentDescription = context.getString(R.string.widget_hide_list) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(R.drawable.ic_up, colors.muted, 17) }
     }
 }
 
 @Composable
-private fun EntryRow(entry: CalendarEntry, today: LocalDate, text: EntryText) {
+private fun EntryRow(entry: CalendarEntry, data: WidgetData, text: EntryText, colors: WidgetColors) {
     Row(
         GlanceModifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 7.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
             .clickable(openEntry(entry)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(GlanceModifier.width(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(GlanceModifier.width(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = entry.date.day.toString(),
-                style = TextStyle(color = TextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold),
             )
-            Text(text.month(entry.date), style = TextStyle(color = Muted, fontSize = 11.sp), maxLines = 1)
+            Text(text.month(entry.date), style = TextStyle(color = colors.muted, fontSize = 11.sp), maxLines = 1)
         }
-        Spacer(GlanceModifier.width(12.dp))
+        Spacer(GlanceModifier.width(10.dp))
+        Box(
+            GlanceModifier.size(36.dp).cornerRadius(11.dp).background(data.theme.color(entry)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(entryIcon(entry), White, 21) }
+        Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.defaultWeight()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (entry.kind == EntryKind.BIRTHDAY) {
-                    Cake(Accent, 16)
-                    Spacer(GlanceModifier.width(4.dp))
-                }
-                Text(
-                    text = text.title(entry),
-                    style = TextStyle(color = TextColor, fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                )
-            }
-            Text(text.details(entry), style = TextStyle(color = Muted, fontSize = 12.sp), maxLines = 1)
+            Text(
+                text = text.title(entry),
+                style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+            Text(text.details(entry), style = TextStyle(color = colors.muted, fontSize = 12.sp), maxLines = 1)
         }
         Spacer(GlanceModifier.width(8.dp))
         Text(
-            text = text.daysLeft(entry, today),
-            style = TextStyle(color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            // Days only: a list of hours would be wrong between updates.
+            text = text.daysLeft(entry, data.now.toLocalDateTime(data.zone).date),
+            style = TextStyle(color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
     }
 }
 
-/** This month, with today filled and days that have something on them in colour. */
 @Composable
-private fun MonthOverview(today: LocalDate, entries: List<CalendarEntry>, text: EntryText) {
-    val first = LocalDate(today.year, today.month, 1)
-    val firstMonday = first.minus(first.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
-    val lastOfMonth = first.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
-    Column(GlanceModifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(GlanceModifier.fillMaxWidth()) {
-            for (offset in 0..6) {
-                DayCell(text.weekday(firstMonday.plus(offset, DateTimeUnit.DAY)).take(2), Muted)
-            }
-        }
-        for (week in 0..5) {
-            val monday = firstMonday.plus(week * 7, DateTimeUnit.DAY)
-            if (monday > lastOfMonth) break
-            Row(GlanceModifier.fillMaxWidth()) {
-                for (offset in 0..6) {
-                    val day = monday.plus(offset, DateTimeUnit.DAY)
-                    val busy = entries.any { day >= it.date && day <= it.endDate }
-                    when {
-                        day.month != today.month -> DayCell("", Muted)
-                        day == today -> DayCell(day.day.toString(), OnAccent, background = true, bold = true)
-                        busy -> DayCell(day.day.toString(), Accent, bold = true)
-                        else -> DayCell(day.day.toString(), TextColor)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun androidx.glance.layout.RowScope.DayCell(
-    label: String,
-    color: androidx.glance.unit.ColorProvider,
-    background: Boolean = false,
-    bold: Boolean = false,
-) {
-    Box(GlanceModifier.defaultWeight().height(22.dp), contentAlignment = Alignment.Center) {
-        Box(
-            GlanceModifier.size(22.dp).cornerRadius(11.dp).background(if (background) Accent else Clear),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = TextStyle(
-                    color = color,
-                    fontSize = 12.sp,
-                    fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                ),
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Cake(color: androidx.glance.unit.ColorProvider, size: Int) {
+private fun Icon(id: Int, color: androidx.glance.unit.ColorProvider, size: Int) {
     Image(
-        provider = ImageProvider(R.drawable.ic_cake),
-        contentDescription = LocalContext.current.getString(R.string.birthday),
+        provider = ImageProvider(id),
+        contentDescription = null,
         colorFilter = ColorFilter.tint(color),
         modifier = GlanceModifier.size(size.dp),
     )

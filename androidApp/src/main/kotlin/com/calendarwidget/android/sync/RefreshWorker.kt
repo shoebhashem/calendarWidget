@@ -17,6 +17,7 @@ import androidx.work.workDataOf
 import com.calendarwidget.android.calendarCore
 import com.calendarwidget.android.widget.UpcomingWidget
 import com.calendarwidget.shared.calendar.nextChange
+import com.calendarwidget.shared.calendar.startsAt
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.TimeZone
 import java.time.Duration
@@ -24,11 +25,16 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
 
-/** Syncs sharing and redraws the widget, without the app being open. */
+private val WIDGET_STEP = 30.minutes
+
+/** Syncs sharing and weather, and redraws the widget, without the app being open. */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val trigger = inputData.getString(TRIGGER)
-        if (trigger != TRIGGER_NEXT_CHANGE) syncQuietly()
+        if (trigger != TRIGGER_NEXT_CHANGE) {
+            quietly("Sharing sync") { calendarCore.syncSharing() }
+            quietly("Weather update") { calendarCore.refreshWeather() }
+        }
         UpcomingWidget.refreshAll(applicationContext)
         when (trigger) {
             // This run is still the unique work, so replacing it would cancel ourselves.
@@ -40,13 +46,13 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     /** Offline is normal here. The widget still shows the last synced dates, and the next run tries again. */
-    private suspend fun syncQuietly() {
+    private suspend fun quietly(what: String, block: suspend Context.() -> Unit) {
         try {
-            applicationContext.calendarCore.syncSharing()
+            applicationContext.block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("RefreshWorker", "Sharing sync failed, will retry on the next run", e)
+            Log.w("RefreshWorker", "$what failed, will retry on the next run", e)
         }
     }
 
@@ -84,10 +90,13 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             )
         }
 
-        /** Redraws the widget when an event ends or the day changes. */
+        /** Redraws the widget when an event starts or ends, and often enough for its timeline to keep up with the time. */
         private suspend fun scheduleNextChange(context: Context, policy: ExistingWorkPolicy) {
             val now = Clock.System.now()
-            val next = nextChange(context.calendarCore.upcoming(), now, TimeZone.currentSystemDefault())
+            val zone = TimeZone.currentSystemDefault()
+            val entries = context.calendarCore.upcoming()
+            val nextStart = entries.firstNotNullOfOrNull { entry -> entry.startsAt(zone)?.takeIf { it > now } }
+            val next = listOfNotNull(nextChange(entries, now, zone), nextStart, now + WIDGET_STEP).min()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 TRIGGER_NEXT_CHANGE,
                 policy,

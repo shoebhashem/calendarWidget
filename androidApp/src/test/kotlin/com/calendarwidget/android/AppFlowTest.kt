@@ -12,6 +12,8 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -62,7 +64,7 @@ class AppFlowTest {
     }
 
     private fun waitForText(text: String) = compose.waitUntil(10_000) {
-        compose.onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test
@@ -90,6 +92,29 @@ class AppFlowTest {
             waitForText("Continue with Google")
             compose.onNodeWithText("Settings").performClick()
             waitForText("Private")
+        }
+    }
+
+    @Test
+    fun remembersTheChosenColors() {
+        fun openSettings() {
+            waitForText("Settings")
+            compose.onNodeWithText("Settings").performClick()
+            waitForText("Aurora")
+        }
+
+        fun waitUntilAuroraIsChosen() = compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("Aurora") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openSettings()
+            compose.onNodeWithText("Aurora").performClick()
+            waitUntilAuroraIsChosen()
+        }
+        // Opened again, the screen starts from what was saved.
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openSettings()
+            waitUntilAuroraIsChosen()
         }
     }
 

@@ -2,14 +2,29 @@ package com.calendarwidget.android
 
 import android.app.Application
 import android.appwidget.AppWidgetHostView
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Parcel
-import android.view.View
+import android.widget.RemoteViews
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceAppWidget
@@ -17,6 +32,7 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
+import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.BirthdayScreen
 import com.calendarwidget.android.ui.ConnectionScreen
@@ -28,7 +44,7 @@ import com.calendarwidget.android.ui.UpcomingState
 import com.calendarwidget.android.ui.PeopleState
 import com.calendarwidget.android.widget.WidgetContent
 import com.calendarwidget.android.widget.WidgetData
-import com.calendarwidget.shared.model.EntryFilter
+import com.calendarwidget.android.widget.WidgetView
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.runBlocking
@@ -39,7 +55,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -66,8 +81,44 @@ class ScreenshotTest {
     }
 
     @Test
+    fun summer() = screen("summer") { UpcomingScreen(Samples.summer, Samples) { } }
+
+    @Test
+    fun themes() {
+        var theme by mutableStateOf(SkyTheme.DAWN)
+        var state by mutableStateOf(Samples.upcoming)
+        compose.setContent { AppTheme(theme) { UpcomingScreen(state, Samples) { } } }
+        for (season in listOf("winter" to Samples.upcoming, "summer" to Samples.summer)) {
+            for (each in SkyTheme.entries) {
+                theme = each
+                state = season.second
+                compose.waitForIdle()
+                capture("theme-${each.name.lowercase()}-${season.first}")
+            }
+        }
+    }
+
+    @Test
+    fun scrollsTheTimelineAndTheList() {
+        compose.setContent { AppTheme { UpcomingScreen(Samples.upcoming, Samples) { } } }
+        val timeline = compose.onNodeWithContentDescription("Timeline with", substring = true)
+        repeat(2) { timeline.performTouchInput { swipeLeft(startX = right - 20, endX = left + 20, durationMillis = 1500) } }
+        compose.waitForIdle()
+        capture("scrolled")
+        compose.onNodeWithText("Now").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Now").assertDoesNotExist()
+        compose.onNodeWithText("2 days").performClick()
+        compose.waitForIdle()
+        capture("at-next")
+        compose.onNodeWithText("Dentist").performTouchInput { swipeUp(startY = 0f, endY = -500f) }
+        compose.waitForIdle()
+        capture("list-scrolled")
+    }
+
+    @Test
     fun firstStart() = screen("first-start") {
-        UpcomingScreen(UpcomingState(Samples.today, emptyList(), calendarAccess = false), Samples) { }
+        UpcomingScreen(UpcomingState(Samples.now, Samples.zone, emptyList(), calendarAccess = false), Samples) { }
     }
 
     @Test
@@ -110,25 +161,45 @@ class ScreenshotTest {
     fun widgetSmall() = widget("widget-small", 150, 150)
 
     @Test
-    fun widgetWide() = widget("widget-wide", 320, 130)
+    fun widgetLow() = widget("widget-low", 340, 120)
 
     @Test
-    fun widgetMedium() = widget("widget-medium", 320, 260)
+    fun widgetLowList() = widget("widget-low-list", 340, 120, WidgetView(list = true))
 
     @Test
-    fun widgetLargeSwedish() {
+    fun widgetTimeline() = widget("widget-timeline", 340, 210)
+
+    @Test
+    fun widgetNextDays() = (1..3).forEach { widget("widget-day-$it", 340, 210, WidgetView(day = it)) }
+
+    @Test
+    fun widgetList() = widget("widget-list", 340, 430)
+
+    @Test
+    fun widgetTallTimeline() = widget("widget-tall-timeline", 340, 300, WidgetView(list = false))
+
+    @Test
+    fun widgetSummer() = widget("widget-summer", 340, 430, data = widgetData(Samples.summer))
+
+    @Test
+    fun widgetThemes() = SkyTheme.entries.forEach {
+        widget("widget-theme-${it.name.lowercase()}", 340, 330, data = widgetData(Samples.summer).copy(theme = it))
+    }
+
+    @Test
+    fun widgetSwedish() {
         RuntimeEnvironment.setQualifiers("+sv")
-        widget("widget-large-sv", 320, 520)
+        widget("widget-sv", 340, 430)
     }
 
     @Test
     fun widgetDark() {
         RuntimeEnvironment.setQualifiers("+night")
-        widget("widget-dark", 320, 520)
+        widget("widget-dark", 340, 430)
     }
 
-    @Test
-    fun widgetBirthdays() = widget("widget-birthdays", 320, 260, EntryFilter.BIRTHDAYS)
+    private fun widgetData(state: UpcomingState) =
+        WidgetData(state.entries.orEmpty(), state.now, state.zone, state.local.place, state.local.forecast)
 
     /** Android hands the widget to the launcher in one message of at most 1 MB, shared with other traffic. */
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
@@ -139,59 +210,77 @@ class ScreenshotTest {
         val full = object : GlanceAppWidget() {
             override val sizeMode = SizeMode.Exact
             override suspend fun provideGlance(context: android.content.Context, id: GlanceId) =
-                provideContent { WidgetContent(WidgetData(entries, Samples.today), EntryFilter.ALL) }
+                provideContent { WidgetContent(widgetData(Samples.upcoming).copy(entries = entries), WidgetView()) }
         }
-        // The widget sends one layout per size it supports; the two tall ones carry the list.
+        // The widget sends one layout for each way the phone can be turned.
         val bytes = listOf(260, 520).sumOf { height ->
             val views = runBlocking { full.compose(context, size = DpSize(320.dp, height.dp)) }
             val parcel = Parcel.obtain()
             views.writeToParcel(parcel, 0)
-            parcel.dataSize().also { parcel.recycle() }
+            // A phone passes pictures on in shared memory, outside the message. The test environment doesn't.
+            val sky = 320 * 2 * (if (height < 380) 160 else 208) * 2 * 4
+            (parcel.dataSize() - sky).also { parcel.recycle() }
         }
         println("Widget size: $bytes bytes")
         assertTrue("$bytes bytes", bytes < 500_000)
     }
 
     @Test
-    fun widgetEmpty() = widget("widget-empty", 320, 260, data = WidgetData(emptyList(), Samples.today))
+    fun widgetEmpty() = widget("widget-empty", 320, 260, data = widgetData(Samples.upcoming).copy(entries = emptyList()))
 
     @OptIn(ExperimentalRoborazziApi::class)
     private fun screen(name: String, qualifiers: String? = null, content: @Composable () -> Unit) {
         qualifiers?.let { RuntimeEnvironment.setQualifiers(it) }
         compose.setContent { AppTheme { content() } }
         compose.waitForIdle()
-        captureScreenRoboImage("build/screenshots/$name.png")
+        capture(name)
     }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun capture(name: String) = captureScreenRoboImage("build/screenshots/$name.png")
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     private fun widget(
         name: String,
         width: Int,
         height: Int,
-        filter: EntryFilter = EntryFilter.ALL,
-        data: WidgetData = WidgetData(Samples.upcoming.entries.orEmpty(), Samples.today),
+        view: WidgetView = WidgetView(),
+        data: WidgetData = widgetData(Samples.upcoming),
     ) {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val sample = object : GlanceAppWidget() {
             override val sizeMode = SizeMode.Exact
             override suspend fun provideGlance(context: android.content.Context, id: GlanceId) =
-                provideContent { WidgetContent(data, filter) }
+                provideContent { WidgetContent(data, view) }
         }
         val remoteViews = runBlocking { sample.compose(context, size = DpSize(width.dp, height.dp)) }
-        val density = context.resources.displayMetrics.density
-        val w = (width * density).toInt()
-        val h = (height * density).toInt()
         // Lists in a widget only fill in inside a real widget host.
-        val parent = AppWidgetHostView(context)
-        parent.addView(remoteViews.apply(context, parent))
-        parent.measure(
-            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
-        )
-        parent.layout(0, 0, w, h)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        parent.draw(Canvas(bitmap))
-        File("build/screenshots").mkdirs()
-        File("build/screenshots/$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shownWidget = Triple(remoteViews, width, height)
+        if (!hosting) {
+            hosting = true
+            compose.setContent { WidgetHost() }
+        }
+        compose.waitForIdle()
+        capture(name)
+    }
+
+    private var shownWidget by mutableStateOf<Triple<RemoteViews, Int, Int>?>(null)
+    private var hosting = false
+
+    /** Stands in for a home screen. */
+    @Composable
+    private fun WidgetHost() {
+        val (views, width, height) = shownWidget ?: return
+        Box(
+            Modifier.size((width + 24).dp, (height + 24).dp).background(Color(0xFF8797AB)),
+            contentAlignment = Alignment.Center,
+        ) {
+            key(views) {
+                AndroidView(
+                    factory = { AppWidgetHostView(it).apply { setPadding(0, 0, 0, 0); addView(views.apply(it, this)) } },
+                    modifier = Modifier.size(width.dp, height.dp),
+                )
+            }
+        }
     }
 }

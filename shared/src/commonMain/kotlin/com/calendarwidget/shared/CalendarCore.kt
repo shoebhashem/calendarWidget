@@ -12,17 +12,23 @@ import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
 import com.calendarwidget.shared.sharing.SharingApi
 import com.calendarwidget.shared.sharing.SharingSync
+import com.calendarwidget.shared.sky.OpenMeteo
+import com.calendarwidget.shared.sky.Place
+import com.calendarwidget.shared.sky.WeatherApi
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /** How far ahead the upcoming list reaches; a full year so every birthday is in it. */
 private val HORIZON = 366.days
+
+private val FORECAST_LIFETIME = 3.hours
 
 /** Entry point to the shared logic for both apps and their widgets. */
 class CalendarCore(
@@ -30,6 +36,7 @@ class CalendarCore(
     val store: LocalStore,
     val supabase: SupabaseClient,
     val sharing: SharingApi,
+    val weather: WeatherApi = OpenMeteo(),
     private val clock: Clock = Clock.System,
 ) {
     private val sync = SharingSync(sharing, device, store, clock)
@@ -72,6 +79,25 @@ class CalendarCore(
 
     suspend fun setCalendarEnabled(key: String, enabled: Boolean) {
         store.update { it.copy(calendarChoices = it.calendarChoices + (key to enabled)) }
+    }
+
+    suspend fun setTheme(name: String) {
+        store.update { it.copy(theme = name) }
+    }
+
+    suspend fun setPlace(place: Place?) {
+        store.update { data -> data.copy(place = place, forecast = data.forecast?.takeIf { it.place == place }) }
+    }
+
+    /** Fetches a new forecast when the saved one is getting old. Throws when the service can't be reached. */
+    suspend fun refreshWeather() {
+        val data = store.get()
+        val place = data.place ?: return
+        val saved = data.forecast
+        if (saved != null && saved.place == place && clock.now() - saved.fetchedAt < FORECAST_LIFETIME) return
+        val forecast = weather.forecast(place)
+        // The place may have changed while the request was running.
+        store.update { if (it.place == place) it.copy(forecast = forecast) else it }
     }
 
     suspend fun requestConnection(email: String) {
