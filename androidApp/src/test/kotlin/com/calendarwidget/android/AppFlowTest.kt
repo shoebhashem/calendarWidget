@@ -27,7 +27,6 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.calendarwidget.android.sync.RefreshWorker
-import com.calendarwidget.android.theme.SkyTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -98,16 +97,25 @@ class AppFlowTest {
 
     @Test
     fun remembersTheChosenColors() {
-        ActivityScenario.launch(MainActivity::class.java).use {
+        fun openSettings() {
             waitForText("Settings")
             compose.onNodeWithText("Settings").performClick()
             waitForText("Aurora")
-            compose.onNodeWithText("Aurora").performClick()
-            compose.waitUntil(10_000) {
-                compose.onAllNodes(hasText("Aurora") and isSelected()).fetchSemanticsNodes().isNotEmpty()
-            }
         }
-        assertEquals(SkyTheme.AURORA.name, runBlocking { app.core.store.get() }.theme)
+
+        fun waitUntilAuroraIsChosen() = compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("Aurora") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openSettings()
+            compose.onNodeWithText("Aurora").performClick()
+            waitUntilAuroraIsChosen()
+        }
+        // Opened again, the screen starts from what was saved.
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openSettings()
+            waitUntilAuroraIsChosen()
+        }
     }
 
     @Test
