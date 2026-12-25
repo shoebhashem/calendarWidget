@@ -10,7 +10,8 @@ class BackendTest {
     @Test
     fun postgrestUsesCalendarSchema() {
         val client = createBackendClient {
-            // The JVM test host has no Android storage for sessions.
+            // The JVM test host has no Android lifecycle, and no storage for sessions.
+            enableLifecycleCallbacks = false
             sessionManager = MemorySessionManager()
             codeVerifierCache = MemoryCodeVerifierCache()
         }
