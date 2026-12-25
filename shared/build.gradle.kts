@@ -36,6 +36,7 @@ kotlin {
             // api: the app starts browser sign-in and hands the callback link to Auth.
             api(libs.supabase.auth)
             implementation(libs.supabase.postgrest)
+            implementation(libs.ktor.client.core)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)

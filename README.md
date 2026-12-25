@@ -44,8 +44,20 @@ Or open the project in Android Studio and run the `androidApp` configuration.
 - **Shared dates** come from the last sync, so the app and widget also work offline.
 - Only calendars and birthdays that are shared with someone are uploaded. Turning sharing off
   deletes the uploaded copy.
-- The widget redraws every hour, when an event ends, at midnight, and after the phone's calendar
-  changes. The app sends no notifications.
+- The widget redraws at least every half hour, when an event starts or ends, at midnight, and
+  after the phone's calendar changes. The app sends no notifications.
+
+## Timeline, colors and icons
+
+- **Colors:** every color of the app and the widget comes from `androidApp/.../theme/SkyTheme.kt`.
+  Change a theme there, or add one as a new entry. `ThemeTest` fails when text gets hard to read.
+- **Drawing:** `TimelinePainter` draws the timeline for both the app and the widget. Android
+  widgets only support taps and vertical swipes, so the widget moves the timeline with arrows.
+- **Icons:** picked from words in the title, in English and Swedish, in `EntryCategory.kt`.
+- **Sun** times are calculated on the phone. **Weather** comes from open-meteo.com, 16 days ahead,
+  which is free for non-commercial use only. It gets a rounded position and nothing else.
+- **Location** is approximate and only read while the app is open. The widget uses the last place.
+- Icons are from Phosphor (MIT) and the font is Figtree (OFL), see `licenses/`.
 
 ## Sign-in
 

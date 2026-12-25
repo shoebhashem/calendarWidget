@@ -12,6 +12,8 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +27,7 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.calendarwidget.android.sync.RefreshWorker
+import com.calendarwidget.android.theme.SkyTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -62,7 +65,7 @@ class AppFlowTest {
     }
 
     private fun waitForText(text: String) = compose.waitUntil(10_000) {
-        compose.onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test
@@ -91,6 +94,20 @@ class AppFlowTest {
             compose.onNodeWithText("Settings").performClick()
             waitForText("Private")
         }
+    }
+
+    @Test
+    fun remembersTheChosenColors() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitForText("Settings")
+            compose.onNodeWithText("Settings").performClick()
+            waitForText("Aurora")
+            compose.onNodeWithText("Aurora").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText("Aurora") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        assertEquals(SkyTheme.AURORA.name, runBlocking { app.core.store.get() }.theme)
     }
 
     @Test
