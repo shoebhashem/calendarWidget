@@ -8,6 +8,8 @@
     <string name="tomorrow">Imorgon</string>
     <string name="all_day">Hela dagen</string>
     <string name="until_date">Till %1$s</string>
+    <string name="ends_at">Slutar %1$s</string>
+    <string name="last_day">Sista dagen</string>
     <string name="birthday">Födelsedag</string>
     <string name="turns_age">Fyller %1$d</string>
     <string name="busy">Upptagen</string>

@@ -67,18 +67,39 @@ data class TimelineData(
         }
         return start..maxOf(start, end)
     }
+
+    /** The hours that the card for the end of an entry stands for, or null when the entry gets no such card. */
+    fun ending(entry: CalendarEntry): ClosedFloatingPointRange<Float>? {
+        // The card for what goes on now already tells when it ends today.
+        if (entry.endDate <= maxOf(entry.date, today)) return null
+        val span = span(entry)
+        // A party that goes on past midnight isn't an event over several days.
+        if (span.endInclusive - span.start < LONG_EVENT_HOURS) return null
+        return if (entry.endsAtTime) span.endInclusive..span.endInclusive else startOf(entry.endDate)..span.endInclusive
+    }
 }
 
-/** An entry's place on the timeline. [lane] 0 is nearest the ground; null when there was no room for a card. */
+private const val LONG_EVENT_HOURS = 12
+
+/** Whether an entry ends during its last day, not with it. */
+val CalendarEntry.endsAtTime: Boolean get() = endTime != null && endTime != LocalTime(0, 0)
+
+/** An entry has one card for its start, and another for its end when that is on a later day. */
+data class TimelineCard(val entry: CalendarEntry, val ending: Boolean = false)
+
+/** A card's place on the timeline. [lane] 0 is nearest the ground; null when there was no room for a card. */
 data class TimelineItem(
-    val entry: CalendarEntry,
+    val card: TimelineCard,
     val start: Float,
     val end: Float,
     val allDay: Boolean,
     val lane: Int?,
     /** Left edge of its card in pixels. To the right of [start] when another card is in the way there. */
     val left: Float,
-)
+) {
+    val entry: CalendarEntry get() = card.entry
+    val ending: Boolean get() = card.ending
+}
 
 /**
  * A piece of the widget's timeline, which leaves out days without events.
@@ -102,7 +123,7 @@ data class StripPart(
 
 /** What [TimelineLayout] needs to know about cards, in pixels. */
 class CardSizes(
-    val width: (CalendarEntry) -> Float,
+    val width: (TimelineCard) -> Float,
     val lanes: Int,
     /** Free room to the right of each card. */
     val gap: Float,
@@ -131,7 +152,12 @@ class TimelineLayout(data: TimelineData, private val hourWidth: Float, sizes: Ca
     init {
         for (day in 1..TIMELINE_DAYS) hours[day + 1] = data.startOf(data.today.plus(day, DateTimeUnit.DAY))
         hours[1] = data.hour(data.now).coerceIn(0.01f, hours[2] - 0.01f)
-        val spans = data.entries.map { it to data.span(it) }.sortedBy { (_, span) -> span.start }
+        val spans = data.entries.flatMap { entry ->
+            listOfNotNull(
+                TimelineCard(entry) to data.span(entry),
+                data.ending(entry)?.let { TimelineCard(entry, ending = true) to it },
+            )
+        }.sortedBy { (_, span) -> span.start }
         // What has begun already is shown at the start.
         fun anchor(span: ClosedFloatingPointRange<Float>) = maxOf(span.start, firstHour)
         val byStretch = spans.groupBy { (_, span) -> indexIn(hours, anchor(span)) }
@@ -163,7 +189,7 @@ class TimelineLayout(data: TimelineData, private val hourWidth: Float, sizes: Ca
     private class Placed(val items: List<TimelineItem>, val free: FloatArray, val shift: Float, val lastLeft: Float)
 
     private fun place(
-        entries: List<Pair<CalendarEntry, ClosedFloatingPointRange<Float>>>,
+        entries: List<Pair<TimelineCard, ClosedFloatingPointRange<Float>>>,
         index: Int,
         hourWidth: Float,
         before: FloatArray,
@@ -173,15 +199,16 @@ class TimelineLayout(data: TimelineData, private val hourWidth: Float, sizes: Ca
         val free = before.copyOf()
         var shift = 0f
         var last = 0f
-        val items = entries.map { (entry, span) ->
+        val items = entries.map { (card, span) ->
             val wanted = pixels[index] + (anchor(span) - hours[index]) * hourWidth
             // The lowest of the lanes where it can be closest to its time.
             val lane = free.indices.minByOrNull { maxOf(free[it], wanted) }
             val left = if (lane == null) wanted else maxOf(free[lane], wanted)
-            if (lane != null) free[lane] = left + sizes.width(entry) + sizes.gap
+            if (lane != null) free[lane] = left + sizes.width(card) + sizes.gap
             shift = maxOf(shift, left - wanted)
             last = maxOf(last, left)
-            TimelineItem(entry, span.start, span.endInclusive, entry.startTime == null, lane, left)
+            val allDay = if (card.ending) !card.entry.endsAtTime else card.entry.startTime == null
+            TimelineItem(card, span.start, span.endInclusive, allDay, lane, left)
         }
         return Placed(items, free, shift, last)
     }

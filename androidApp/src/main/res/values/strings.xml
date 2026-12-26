@@ -8,6 +8,8 @@
     <string name="tomorrow">Tomorrow</string>
     <string name="all_day">All day</string>
     <string name="until_date">Until %1$s</string>
+    <string name="ends_at">Ends %1$s</string>
+    <string name="last_day">Last day</string>
     <string name="birthday">Birthday</string>
     <string name="turns_age">Turns %1$d</string>
     <string name="busy">Busy</string>

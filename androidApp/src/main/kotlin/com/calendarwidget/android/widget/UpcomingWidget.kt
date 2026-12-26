@@ -137,10 +137,11 @@ private val HEADER_HEIGHT = 64.dp
 
 /**
  * Android passes everything to the launcher in one message of at most 0.5 MB, with one layout for each way
- * the phone can be turned. A row takes about 8 KB, and a date on the timeline 2 KB. The app shows the rest.
+ * the phone can be turned. A row takes about 8 KB, and a card on the timeline 2 KB. The app shows the rest.
  */
 private const val MAX_ROWS = 13
-private const val MAX_ON_TIMELINE = 26
+/** In cards. An event over several days has two. */
+private const val MAX_ON_TIMELINE = 22
 
 /** After this long the widget returns from a later day to now. */
 private val LOOK_AHEAD_LIFETIME = 30.minutes
@@ -189,8 +190,15 @@ private class WidgetLayout(val size: DpSize, view: WidgetView) {
     fun timeline(data: WidgetData, entries: List<CalendarEntry>) =
         TimelineData(data.now, data.zone, if (narrow) emptyList() else entries, data.place, data.forecast)
 
-    fun stripKey(data: WidgetData, entries: List<CalendarEntry>) =
-        StripKey(timeline(data, entries.take(MAX_ON_TIMELINE)), data.theme, style, skyHeight, HEADER_HEIGHT)
+    fun stripKey(data: WidgetData, entries: List<CalendarEntry>): StripKey {
+        val all = timeline(data, entries)
+        var cards = 0
+        val shown = all.entries.takeWhile { entry ->
+            cards += if (all.ending(entry) == null) 1 else 2
+            cards <= MAX_ON_TIMELINE
+        }
+        return StripKey(all.copy(entries = shown), data.theme, style, skyHeight, HEADER_HEIGHT)
+    }
 }
 
 /** The widget for one moment. [size] is null where Glance itself makes a layout for each size. */
