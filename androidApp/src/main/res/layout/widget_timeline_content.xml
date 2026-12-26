@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The timeline's picture, as wide as it needs to be. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timeline_content"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/timeline_picture"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY" />
+
+    <!--
+        Lie over the cards in the picture, so those can be tapped and read aloud. More don't fit
+        next to each other. They aren't added in code, because Android 12 ignores taps on such views.
+    -->
+    <FrameLayout
+        android:id="@+id/timeline_card_1"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_2"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_3"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_4"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_5"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_6"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_7"
+        style="@style/TimelineCard" />
+
+    <FrameLayout
+        android:id="@+id/timeline_card_8"
+        style="@style/TimelineCard" />
+</FrameLayout>

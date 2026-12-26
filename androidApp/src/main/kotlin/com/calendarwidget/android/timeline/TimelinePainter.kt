@@ -81,11 +81,8 @@ data class TimelineStyle(
 
     companion object {
         val App = TimelineStyle(hourWidth = 16.dp, landHeight = 104.dp, lanes = 2)
-        val Widget = TimelineStyle(hourWidth = 14.dp, landHeight = 80.dp, lanes = 3, cardGap = 24.dp, live = false)
-        val LowWidget = TimelineStyle(hourWidth = 14.dp, landHeight = 46.dp, compact = true, lanes = 2, cardGap = 10.dp, live = false)
-
-        /** A day takes less room where the timeline can be swiped through. */
-        fun strip(style: TimelineStyle) = style.copy(hourWidth = 11.dp)
+        val Widget = TimelineStyle(hourWidth = 11.dp, landHeight = 80.dp, lanes = 3, cardGap = 24.dp, live = false)
+        val LowWidget = TimelineStyle(hourWidth = 11.dp, landHeight = 46.dp, compact = true, lanes = 2, cardGap = 10.dp, live = false)
     }
 }
 
@@ -115,8 +112,8 @@ private const val NEAR_DAYS = 3
 /** Every day of an event is on the strip when it takes no more days than this. */
 private const val SHORT_TRIP_DAYS = 5
 
-/** Each day of the strip is a picture, so their number is limited. The list has the dates after them. */
-private const val MAX_STRIP_DAYS = 16
+/** The list has the dates after them. */
+private const val MAX_STRIP_DAYS = 60
 
 /** Hours before the current time that are still on the strip. */
 private const val HOURS_BEFORE = 2.5f

@@ -9,11 +9,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
 import android.os.Parcel
-import android.os.SystemClock
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ListView
 import android.widget.RemoteViews
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -150,7 +147,7 @@ class ScreenshotTest {
     fun tripInTheApp() = screen("trip") { UpcomingScreen(Samples.trip, Samples) { } }
 
     @Test
-    fun widgetTrip() = swipeThrough("widget-trip", Samples.trip)
+    fun widgetTrip() = moveThrough("widget-trip", Samples.trip)
 
     @Test
     fun widgetLastTripDay() = widget("widget-trip-last-day", 340, 430, data = widgetData(Samples.lastTripDay))
@@ -261,7 +258,7 @@ class ScreenshotTest {
     fun widgetTimeline() = widget("widget-timeline", 340, 210)
 
     @Test
-    fun widgetNextDays() = (1..3).forEach { widget("widget-day-$it", 340, 210, WidgetView(day = it)) }
+    fun widgetNextDays() = (1..3).forEach { widget("widget-day-$it", 340, 210, WidgetView(step = it)) }
 
     @Test
     fun widgetList() = widget("widget-list", 340, 430)
@@ -304,7 +301,7 @@ class ScreenshotTest {
         val data = widgetData(Samples.upcoming).copy(entries = entries)
         // The widget sends one layout for each way the phone can be turned.
         val bytes = listOf(260, 520).sumOf { height ->
-            val views = runBlocking { widgetViews(context, data, WidgetView(), listOf(DpSize(320.dp, height.dp)), widgetId) }
+            val views = runBlocking { widgetViews(context, data, WidgetView(step = 1, moved = 1), listOf(DpSize(320.dp, height.dp)), widgetId) }
             val parcel = Parcel.obtain()
             views.writeToParcel(parcel, 0)
             // A phone passes on what is larger than 16 kB in shared memory, outside the message. The test environment doesn't.
@@ -323,51 +320,37 @@ class ScreenshotTest {
             .map { start -> checkNotNull(find(start, 0xFF, 0xD9)) + 2 - start }.toList()
     }
 
-    /** Before Android 12 the arrows take the place of swiping. */
+    /** Before Android 12 the timeline changes without sliding, and its cards can't be tapped. */
     @Test
     @Config(sdk = [30])
     fun widgetOnAndroid11() = widget("widget-android-11", 340, 430)
-
-    /** Swipes the timeline to a later date, the way a finger would. */
+    /** Taps on the arrows move the timeline by half its width, and slide it there. */
     @Test
     @Config(sdk = [32, 33, 36])
-    fun widgetSwiped() = swipeThrough("widget-swiped", Samples.upcoming)
+    fun widgetMoved() = moveThrough("widget-moved", Samples.upcoming)
 
     @Test
-    fun widgetSwipedOnABusyDay() = swipeThrough("widget-busy", Samples.busy)
+    fun widgetMovedOnABusyDay() = moveThrough("widget-busy", Samples.busy)
 
-    private fun swipeThrough(name: String, state: UpcomingState) {
+    private fun moveThrough(name: String, state: UpcomingState) {
         widget("$name-0", 340, 430, data = widgetData(state))
         for (i in 1..4) {
-            val host = checkNotNull(host)
-            val y = host.height * 0.4f
-            val from = host.width * 0.9f
-            val start = SystemClock.uptimeMillis()
-            fun touch(action: Int, x: Float, after: Long) =
-                MotionEvent.obtain(start, start + after, action, x, y, 0).let { host.dispatchTouchEvent(it); it.recycle() }
-            compose.runOnUiThread {
-                touch(MotionEvent.ACTION_DOWN, from, 0)
-                for (step in 1..40) touch(MotionEvent.ACTION_MOVE, from - host.width * 0.8f * step / 40, step * 20L)
-                // Resting before letting go, so it doesn't roll on.
-                touch(MotionEvent.ACTION_MOVE, from - host.width * 0.8f, 1500)
-                touch(MotionEvent.ACTION_UP, from - host.width * 0.8f, 1520)
-            }
-            compose.waitForIdle()
+            update(state, WidgetView(step = i, moved = 1))
             capture("$name-$i")
+            val content = checkNotNull(host).findViewById<View>(R.id.timeline_content)
+            val parent = content.parent as ViewGroup
+            assertEquals(parent.width * 1.5f, content.width.toFloat(), 2f)
+            assertEquals(parent.width, content.right)
         }
-        val strip = checkNotNull(host).findViewById<ListView>(R.id.strip)
-        assertTrue("Still at the start", strip.firstVisiblePosition > 1 || strip.getChildAt(0).top < -strip.height)
-
-        // A tap keeps the timeline where it is, and later it goes back to now by itself.
-        val before = strip.firstVisiblePosition to strip.getChildAt(0).top
-        update(state, toNow = false)
-        assertEquals(before, strip.firstVisiblePosition to strip.getChildAt(0).top)
-        update(state, toNow = true)
-        capture("$name-now")
-        assertEquals(0 to 0, strip.firstVisiblePosition to strip.getChildAt(0).top)
+        // The test doesn't play animations, so the pictures above show the place each one starts from.
+        update(state, WidgetView(step = 4))
+        capture("$name-rest")
+        update(state, WidgetView(step = 3, moved = -1))
+        capture("$name-back")
+        assertEquals(0, checkNotNull(host).findViewById<View>(R.id.timeline_content).left)
     }
 
-    /** Every update of the widget plans the next return to now, without waking the phone for it. */
+    /** Each tap on an arrow puts off the return to now, and nothing wakes the phone for it. */
     @Test
     fun widgetPlansItsReturnToNow() {
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -381,11 +364,11 @@ class ScreenshotTest {
     }
 
     /** The way a home screen updates a widget that it shows already. */
-    private fun update(state: UpcomingState, toNow: Boolean) {
+    private fun update(state: UpcomingState, view: WidgetView) {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val views = runBlocking { widgetViews(context, widgetData(state), WidgetView(), listOf(DpSize(340.dp, 430.dp)), widgetId, toNow) }
+        val views = runBlocking { widgetViews(context, widgetData(state), view, listOf(DpSize(340.dp, 430.dp)), widgetId) }
         compose.runOnUiThread { views.reapply(context, checkNotNull(host).getChildAt(0)) }
-        repeat(100) {
+        repeat(10) {
             shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
             compose.waitForIdle()
         }
@@ -395,7 +378,7 @@ class ScreenshotTest {
     @Config(sdk = [32, 33, 36])
     fun cardsInTheTimelineCanBeTapped() {
         widget("widget-tapped", 340, 430, data = widgetData(Samples.summer))
-        val card = checkNotNull(host).findViewById<ListView>(R.id.strip).getChildAt(0).findViewById<View>(R.id.strip_card_1)
+        val card = checkNotNull(host).findViewById<View>(R.id.timeline_card_1)
         // Android ignores what a card should open in some places of a layout, and then sets no listener.
         assertTrue(card.hasOnClickListeners())
     }
