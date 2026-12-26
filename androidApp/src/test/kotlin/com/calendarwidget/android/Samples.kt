@@ -129,6 +129,24 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
         } + summer.entries.orEmpty().drop(2),
     )
 
+    private val stockholm = CalendarEntry(
+        "t1", "Stockholm", summerDay.plus(1, DateTimeUnit.DAY), startTime = LocalTime(9, 0),
+        endDate = summerDay.plus(3, DateTimeUnit.DAY), endTime = LocalTime(16, 0), sourceName = "Private",
+    )
+
+    /** Three days away, and later a festival without times. */
+    val trip = summer.copy(
+        entries = (summer.entries.orEmpty().filter { it.id in listOf("s1", "s2", "s5") } + stockholm + CalendarEntry(
+            "t2", "Festival", summerDay.plus(8, DateTimeUnit.DAY), endDate = summerDay.plus(10, DateTimeUnit.DAY), sourceName = "Private",
+        )).sortedBy { it.date },
+    )
+
+    /** The same trip on its last day. */
+    val lastTripDay = trip.copy(
+        now = summerDay.plus(3, DateTimeUnit.DAY).atTime(10, 45).toInstant(zone),
+        entries = trip.entries.orEmpty().filter { it.id in listOf("t1", "s5", "t2") },
+    )
+
     val connections = listOf(
         Connection("c1", "u1", "Kim Lind", "kim@example.com", ConnectionStatus.PENDING),
         Connection("c2", "u2", "Sam Berg", "sam@example.com", ConnectionStatus.ACCEPTED),

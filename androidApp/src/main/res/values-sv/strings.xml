@@ -8,6 +8,8 @@
     <string name="tomorrow">Imorgon</string>
     <string name="all_day">Hela dagen</string>
     <string name="until_date">Till %1$s</string>
+    <string name="ends_at">Slutar %1$s</string>
+    <string name="last_day">Sista dagen</string>
     <string name="birthday">Födelsedag</string>
     <string name="turns_age">Fyller %1$d</string>
     <string name="busy">Upptagen</string>
@@ -92,7 +94,7 @@
     <string name="error_network">Det gick inte att nå servern. Kontrollera anslutningen och försök igen.</string>
     <string name="retry">Försök igen</string>
     <string name="settings_widget">Widget på hemskärmen</string>
-    <string name="settings_widget_body">Visar ditt nästa datum på en tidslinje och de följande i en lista. Svep tidslinjen i sidled, eller använd pilarna, för att se vad som kommer senare. Tryck på + för att lägga till något.</string>
+    <string name="settings_widget_body">Visar ditt nästa datum på en tidslinje och de följande i en lista. Svep tidslinjen i sidled för att se vad som kommer senare. Tryck på + för att lägga till något.</string>
     <string name="settings_add_widget">Lägg till på hemskärmen</string>
     <string name="settings_widget_manual">Håll fingret på hemskärmen, välj Widgetar och leta upp Kalenderwidget.</string>
     <string name="settings_calendars">Kalendrar som visas</string>

@@ -2,6 +2,7 @@ package com.calendarwidget.android
 
 import android.content.Context
 import android.text.format.DateFormat
+import com.calendarwidget.android.timeline.endsAtTime
 import com.calendarwidget.shared.calendar.Countdown
 import com.calendarwidget.shared.calendar.countdown
 import com.calendarwidget.shared.model.CalendarEntry
@@ -109,6 +110,12 @@ class EntryText(private val context: Context) {
             else -> "${time(start)}–${time(end)}"
         }
     }
+
+    fun until(time: LocalTime): String = context.getString(R.string.until_date, time(time))
+
+    /** What the last day of an event over several days says: "Ends 4:00 PM" or "Last day". */
+    fun ending(entry: CalendarEntry): String = entry.endTime?.takeIf { entry.endsAtTime }
+        ?.let { context.getString(R.string.ends_at, time(it)) } ?: context.getString(R.string.last_day)
 
     fun source(entry: CalendarEntry): String = when (entry.source) {
         EntrySource.SHARED -> context.getString(R.string.shared_by, entry.sourceName)
