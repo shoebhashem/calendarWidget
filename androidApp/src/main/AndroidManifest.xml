@@ -57,6 +57,10 @@
                 android:resource="@xml/upcoming_widget" />
         </receiver>
 
+        <receiver
+            android:name=".widget.ReturnToNow"
+            android:exported="false" />
+
         <!-- "Today" changes when the clock or time zone does. -->
         <receiver
             android:name=".sync.ClockChangeReceiver"

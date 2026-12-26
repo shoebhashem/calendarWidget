@@ -43,6 +43,9 @@ private const val OVERLAP = 2
 /** Busy days are spread over several pictures, since phones can't show a picture of any width. */
 private val MAX_PICTURE_WIDTH = 360.dp
 
+/** Android scrolls back to the wrong end of the first picture if that is wider than the widget. */
+private val MAX_FIRST_WIDTH = 190.dp
+
 /** Older versions of Android can't take pictures for a list, or place views at an exact spot. */
 @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
 val canSwipeTimeline: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -93,10 +96,10 @@ object StripPictures {
         val scale = density.density
         val height = with(density) { key.height.toPx() }
         val top = with(density) { key.contentTop.toPx() }
-        return painter.strip().flatMap { part ->
+        return painter.strip().flatMapIndexed { index, part ->
             val whole = Size(part.width, height)
             val cards = painter.cards(part, whole, top)
-            val count = ceil(part.width / with(density) { MAX_PICTURE_WIDTH.toPx() }).toInt()
+            val count = ceil(part.width / with(density) { (if (index == 0) MAX_FIRST_WIDTH else MAX_PICTURE_WIDTH).toPx() }).toInt()
             // Whole pixels, so there are no seams.
             val edges = List(count + 1) { if (it == count) part.width else round(part.width * it / count) }
             edges.zipWithNext { left, right ->
@@ -128,15 +131,19 @@ fun emptyStrip(context: Context, size: DpSize): RemoteViews =
         setContentDescription(R.id.strip, context.getString(R.string.timeline_description))
     }
 
-/** Fills the strip in [widget], which has to be the outermost layout: home screens ignore this in any other. */
+/**
+ * Fills the strip in [widget], and moves it to its start if [toNow]. The [widget] has to be the outermost
+ * layout: home screens ignore this in any other.
+ */
 @RequiresApi(Build.VERSION_CODES.S)
-fun fillStrip(context: Context, widget: RemoteViews, key: StripKey) {
+fun fillStrip(context: Context, widget: RemoteViews, key: StripKey, toNow: Boolean) {
     val text = EntryText(context)
     val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
     StripPictures.get(context, key).forEachIndexed { index, picture ->
         items.addItem(index.toLong(), partViews(context, picture, key, text))
     }
     widget.setRemoteAdapter(R.id.strip, items.build())
+    if (toNow) widget.setScrollPosition(R.id.strip, 0)
     widget.setPendingIntentTemplate(
         R.id.strip,
         // Mutable, because each card adds its own date.

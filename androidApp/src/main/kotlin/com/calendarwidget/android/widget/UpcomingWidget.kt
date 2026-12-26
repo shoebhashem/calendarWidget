@@ -2,6 +2,7 @@ package com.calendarwidget.android.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -149,7 +150,7 @@ private const val MAX_ON_TIMELINE = 22
 /** After this long the widget returns from a later day to now. */
 private val LOOK_AHEAD_LIFETIME = 30.minutes
 
-private val REUSE_FOR = 5.minutes
+private val REUSE_FOR = 15.minutes
 
 data class WidgetData(
     val entries: List<CalendarEntry>,
@@ -230,10 +231,7 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
             )
         }
 
-        suspend fun refreshAll(context: Context) {
-            val widgets = ComponentName(context, UpcomingWidgetReceiver::class.java)
-            refresh(context, AppWidgetManager.getInstance(context).getAppWidgetIds(widgets))
-        }
+        suspend fun refreshAll(context: Context) = refresh(context, widgetIds(context))
 
         /** Goes on when the screen that asked for it closes. */
         fun refreshInBackground(context: Context) {
@@ -248,9 +246,21 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
 
         /** After a tap. */
         suspend fun redraw(context: Context, id: GlanceId) =
-            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), reuse = REUSE_FOR)
+            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), toNow = false, reuse = REUSE_FOR)
 
-        suspend fun refresh(context: Context, appWidgetIds: IntArray, reuse: Duration = Duration.ZERO) = withContext(Dispatchers.Default) {
+        /** Moves the timeline back to now, without reading everything again. */
+        suspend fun returnToNow(context: Context) = refresh(context, widgetIds(context), reuse = REUSE_FOR)
+
+        fun widgetIds(context: Context): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, UpcomingWidgetReceiver::class.java))
+
+        /** [toNow] undoes how far the timeline was swiped. */
+        suspend fun refresh(
+            context: Context,
+            appWidgetIds: IntArray,
+            toNow: Boolean = true,
+            reuse: Duration = Duration.ZERO,
+        ) = withContext(Dispatchers.Default) {
             oneAtATime.withLock {
                 if (appWidgetIds.isEmpty()) return@withLock
                 val data = loaded?.takeIf { Clock.System.now() - it.now < reuse } ?: load(context).also { loaded = it }
@@ -259,9 +269,10 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
                     val id = manager.getGlanceIdBy(appWidgetId)
                     val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
                     val sizes = manager.getAppWidgetSizes(id)
-                    val views = widgetViews(context, data, viewFrom(state, data.now), sizes, id)
+                    val views = widgetViews(context, data, viewFrom(state, data.now), sizes, id, toNow)
                     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
                 }
+                ReturnToNow.schedule(context)
             }
         }
     }
@@ -279,12 +290,13 @@ suspend fun widgetViews(
     view: WidgetView,
     sizes: List<DpSize>,
     id: GlanceId,
+    toNow: Boolean = true,
 ): RemoteViews {
     if (!canSwipeTimeline) return UpcomingWidget(data, view, size = null).runComposition(context, id, sizes = sizes).first()
     val views = sizes.distinct().associate { size ->
         val layout = WidgetLayout(size, view)
         val one = UpcomingWidget(data, view, size).runComposition(context, id).first()
-        if (layout.swipe) fillStrip(context, one, layout.stripKey(data, data.shown(view)))
+        if (layout.swipe) fillStrip(context, one, layout.stripKey(data, data.shown(view)), toNow)
         SizeF(size.width.value, size.height.value) to one
     }
     return views.values.singleOrNull() ?: RemoteViews(views)
@@ -293,22 +305,24 @@ suspend fun widgetViews(
 class UpcomingWidgetReceiver : AppWidgetProvider() {
     override fun onEnabled(context: Context) = RefreshWorker.redrawSoon(context)
 
+    override fun onDisabled(context: Context) = ReturnToNow.cancel(context)
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) =
         inBackground { UpcomingWidget.refresh(context, appWidgetIds) }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, options: Bundle) =
         inBackground { UpcomingWidget.refresh(context, intArrayOf(appWidgetId)) }
+}
 
-    private fun inBackground(block: suspend () -> Unit) {
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
-            try {
-                block()
-            } catch (e: Exception) {
-                Log.w("UpcomingWidget", "Drawing the widget failed", e)
-            } finally {
-                pending.finish()
-            }
+internal fun BroadcastReceiver.inBackground(block: suspend () -> Unit) {
+    val pending = goAsync()
+    CoroutineScope(Dispatchers.Default).launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.w("UpcomingWidget", "Drawing the widget failed", e)
+        } finally {
+            pending.finish()
         }
     }
 }
