@@ -234,6 +234,10 @@ class ScreenshotTest {
     @Test
     fun widgetList() = widget("widget-list", 340, 430)
 
+    /** The size most home screens give it at first. */
+    @Test
+    fun widgetBusyMedium() = widget("widget-busy-medium", 340, 330, data = widgetData(Samples.busy))
+
     @Test
     fun widgetTallTimeline() = widget("widget-tall-timeline", 340, 300, WidgetView(list = false))
 

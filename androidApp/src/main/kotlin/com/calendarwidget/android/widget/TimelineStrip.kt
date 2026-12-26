@@ -178,6 +178,7 @@ private fun partViews(context: Context, picture: StripPicture, key: StripKey, te
 private val CARD_IDS = listOf(
     R.id.strip_card_1, R.id.strip_card_2, R.id.strip_card_3, R.id.strip_card_4,
     R.id.strip_card_5, R.id.strip_card_6, R.id.strip_card_7, R.id.strip_card_8,
+    R.id.strip_card_9, R.id.strip_card_10, R.id.strip_card_11, R.id.strip_card_12,
 )
 
 /** Compressed, since launchers limit the size of a widget's bitmaps to one and a half screens. */

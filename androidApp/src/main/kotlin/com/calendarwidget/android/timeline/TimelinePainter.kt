@@ -81,8 +81,8 @@ data class TimelineStyle(
 
     companion object {
         val App = TimelineStyle(hourWidth = 16.dp, landHeight = 104.dp, lanes = 2)
-        val Widget = TimelineStyle(hourWidth = 14.dp, landHeight = 80.dp, lanes = 2, cardGap = 24.dp, live = false)
-        val LowWidget = TimelineStyle(hourWidth = 14.dp, landHeight = 46.dp, compact = true, lanes = 1, cardGap = 10.dp, live = false)
+        val Widget = TimelineStyle(hourWidth = 14.dp, landHeight = 80.dp, lanes = 3, cardGap = 24.dp, live = false)
+        val LowWidget = TimelineStyle(hourWidth = 14.dp, landHeight = 46.dp, compact = true, lanes = 2, cardGap = 10.dp, live = false)
 
         /** A day takes less room where the timeline can be swiped through. */
         fun strip(style: TimelineStyle) = style.copy(hourWidth = 11.dp)
@@ -116,6 +116,8 @@ private const val MAX_STRIP_DAYS = 16
 private const val HOURS_BEFORE = 2.5f
 
 private val GAP_WIDTH = 78.dp
+
+private val SUN_ICON = 13.dp
 
 private val NAME_DISTANCE = 290.dp
 
@@ -635,19 +637,39 @@ class TimelinePainter(
 
     private fun DrawScope.sunMarkers(view: View) {
         if (style.compact) return
-        forEachDay(view, margin = 4f) { day, _, _ ->
+        // Also those just out of view, because neighbours make room for each other.
+        val markers = mutableListOf<SunMarker>()
+        forEachDay(view, margin = 26f) { day, _, _ ->
             val sun = data.sun(day)
-            sun?.sunrise?.let { sunMarker(view, it, rising = true) }
-            sun?.sunset?.let { sunMarker(view, it, rising = false) }
+            sun?.sunrise?.let { markers += sunMarker(it, rising = true) }
+            sun?.sunset?.let { markers += sunMarker(it, rising = false) }
+        }
+        fun overlap(left: SunMarker?, right: SunMarker?) =
+            if (left == null || right == null) 0f else {
+                ((left.width + right.width) / 2 + 4.dp.toPx() - (right.x - left.x)).coerceAtLeast(0f)
+            }
+        markers.sortBy { it.x }
+        markers.forEachIndexed { i, marker ->
+            val aside = (overlap(markers.getOrNull(i - 1), marker) - overlap(marker, markers.getOrNull(i + 1))) / 2
+            draw(marker, marker.x + aside, view)
         }
     }
 
-    private fun DrawScope.sunMarker(view: View, at: Instant, rising: Boolean) {
+    private class SunMarker(val x: Float, val rising: Boolean, val label: TextLayoutResult, val width: Float)
+
+    private fun DrawScope.sunMarker(at: Instant, rising: Boolean): SunMarker {
         val label = measure(text.time(at.toLocalDateTime(data.zone).time), label(11.sp, OnSky, FontWeight.SemiBold))
-        val icon = 13.dp.toPx()
-        val width = icon + label.size.width + 17.dp.toPx()
+        return SunMarker(layout.x(data.hour(at)), rising, label, SUN_ICON.toPx() + label.size.width + 17.dp.toPx())
+    }
+
+    /** [x] is its middle, on the whole timeline. */
+    private fun DrawScope.draw(marker: SunMarker, x: Float, view: View) {
+        val label = marker.label
+        val rising = marker.rising
+        val width = marker.width
+        val icon = SUN_ICON.toPx()
         val height = 19.dp.toPx()
-        val topLeft = Offset(view.x(data.hour(at)) - width / 2, view.ground - 23.dp.toPx())
+        val topLeft = Offset(x - view.scroll - width / 2, view.ground - 23.dp.toPx())
         drawRoundRect(Color(0xFF10132A).copy(alpha = 0.55f), topLeft, Size(width, height), CornerRadius(height / 2))
         // A half sun on a line, with an arrow for up or down.
         val base = Offset(topLeft.x + 6.dp.toPx() + icon / 2, topLeft.y + height * 0.72f)
