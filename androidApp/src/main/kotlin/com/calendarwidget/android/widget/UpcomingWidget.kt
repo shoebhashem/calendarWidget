@@ -5,17 +5,16 @@ import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
-import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -58,7 +57,6 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -81,7 +79,6 @@ import com.calendarwidget.android.calendarCore
 import com.calendarwidget.android.entryIcon
 import com.calendarwidget.android.sync.RefreshWorker
 import com.calendarwidget.android.theme.SkyTheme
-import com.calendarwidget.android.timeline.TIMELINE_DAYS
 import com.calendarwidget.android.timeline.TimelineData
 import com.calendarwidget.android.timeline.TimelineStyle
 import com.calendarwidget.android.ui.darkColors
@@ -108,7 +105,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 
 /** Below this width there is only room for the countdown. */
 private val NARROW = 200.dp
@@ -117,7 +113,7 @@ private val NARROW = 200.dp
 private val WIDE = 300.dp
 
 /** From this height the list is open until the user closes it. */
-private val TALL = 260.dp
+private val TALL = 272.dp
 
 /** Below this height hours and days share a row, so that events keep room for two rows. */
 private val LOW = 262.dp
@@ -126,29 +122,38 @@ private val LOW = 262.dp
 private const val SKY_SHARE = 0.66f
 
 /** The bar above the list and one row. */
-private val MIN_LIST_HEIGHT = 96.dp
+private val MIN_LIST_HEIGHT = 108.dp
 
 /** With less there is no room for events. */
 private val MIN_SKY_HEIGHT = 164.dp
 
-private val BAR_HEIGHT = 40.dp
+/** The bar with the arrows, below the timeline. */
+private val BAR_HEIGHT = 52.dp
+
+private val ARROW_SIZE = 48.dp
+/** Keeps a thumb from hitting the wrong arrow. */
+private val ARROW_GAP = 40.dp
 
 private val ADD_SIZE = 52.dp
 private val ADD_MARGIN = 10.dp
+
+/** The add button's size and margin where it is in the bar. */
+private val SMALL_ADD_SIZE = 44.dp
+private val SMALL_ADD_MARGIN = 4.dp
 
 /** Height the countdown takes on top of the sky. */
 private val HEADER_HEIGHT = 64.dp
 
 /**
  * Android passes everything to the launcher in one message of at most 0.5 MB, with one layout for each way
- * the phone can be turned. A row takes about 8 KB, and a card on the timeline 2 KB. The app shows the rest.
+ * the phone can be turned. A row takes about 8 KB. The app shows the rest.
  */
-private const val MAX_ROWS = 13
-/** In cards. An event over several days has two. */
-private const val MAX_ON_TIMELINE = 22
+private const val MAX_ROWS = 20
 
-/** After this long the widget returns from a later day to now. */
-private val LOOK_AHEAD_LIFETIME = 30.minutes
+private const val MAX_ON_TIMELINE = 60
+
+/** After this long the widget is back at now for sure, should [ReturnToNow] not have run. */
+private val LOOK_AHEAD_LIFETIME = 10.minutes
 
 private val REUSE_FOR = 15.minutes
 
@@ -168,8 +173,10 @@ data class WidgetData(
 /** What the user changed on one widget by tapping it. */
 data class WidgetView(
     val filter: EntryFilter = EntryFilter.ALL,
-    /** Days the timeline was moved ahead. */
-    val day: Int = 0,
+    /** How many taps on the arrow the timeline is ahead of now. */
+    val step: Int = 0,
+    /** 1 or -1 when an arrow was tapped just now, so the timeline slides there. */
+    val moved: Int = 0,
     /** Null until the user opens or closes the list. */
     val list: Boolean? = null,
 )
@@ -178,39 +185,34 @@ data class WidgetView(
 private class WidgetLayout(val size: DpSize, view: WidgetView) {
     val narrow = size.width < NARROW
     val list = !narrow && (view.list ?: (size.height >= TALL))
-    val skyHeight = if (!list) size.height else {
-        // Too low for both: the list takes the place of the timeline.
-        minOf(size.height * SKY_SHARE, size.height - MIN_LIST_HEIGHT).takeIf { it >= MIN_SKY_HEIGHT } ?: 0.dp
-    }
-    val swipe = canSwipeTimeline && !narrow && skyHeight > 0.dp
+    val skyHeight = when {
+        list -> minOf(size.height * SKY_SHARE, size.height - MIN_LIST_HEIGHT)
+        narrow -> size.height
+        // A bar only fits when that leaves enough for the timeline.
+        else -> (size.height - BAR_HEIGHT).takeIf { it >= MIN_SKY_HEIGHT } ?: size.height
+    }.takeIf { !list || it >= MIN_SKY_HEIGHT } ?: 0.dp // Too low for both: the list takes the place of the timeline.
+    val bar = skyHeight < size.height
     val style = if (skyHeight < LOW || narrow) TimelineStyle.LowWidget else TimelineStyle.Widget
 
-    fun timeline(data: WidgetData, entries: List<CalendarEntry>) =
-        TimelineData(data.now, data.zone, if (narrow) emptyList() else entries, data.place, data.forecast)
-
-    fun stripKey(data: WidgetData, entries: List<CalendarEntry>): StripKey {
-        val all = timeline(data, entries)
-        var cards = 0
-        val shown = all.entries.takeWhile { entry ->
-            cards += if (all.ending(entry) == null) 1 else 2
-            cards <= MAX_ON_TIMELINE
-        }
-        return StripKey(all.copy(entries = shown), data.theme, style, skyHeight, HEADER_HEIGHT)
+    fun strip(context: Context, data: WidgetData, entries: List<CalendarEntry>): TimelineStrip {
+        val shown = if (narrow) emptyList() else entries.take(MAX_ON_TIMELINE)
+        val timeline = TimelineData(data.now, data.zone, shown, data.place, data.forecast)
+        return TimelineStrip.get(context, StripKey(timeline, data.theme, style, size.width, skyHeight, HEADER_HEIGHT))
     }
 }
 
-/** The widget for one moment. [size] is null where Glance itself makes a layout for each size. */
-class UpcomingWidget(private val data: WidgetData, private val view: WidgetView, private val size: DpSize?) : GlanceAppWidget() {
+/** The widget for one moment. */
+class UpcomingWidget(private val data: WidgetData, private val view: WidgetView) : GlanceAppWidget() {
     // The exact size, because the timeline is a picture made to fit.
-    override val sizeMode = if (size == null) SizeMode.Exact else SizeMode.Single
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) =
-        provideContent { WidgetContent(data, view, size ?: LocalSize.current) }
+        provideContent { WidgetContent(data, view, LocalSize.current) }
 
     companion object {
         val FILTER_KEY = stringPreferencesKey("filter")
-        val DAY_KEY = intPreferencesKey("day")
-        val DAY_SET_KEY = longPreferencesKey("day-set")
+        val STEP_KEY = intPreferencesKey("step")
+        val STEP_SET_KEY = longPreferencesKey("step-set")
         val LIST_KEY = booleanPreferencesKey("list")
 
         private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -234,10 +236,14 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
         suspend fun refreshAll(context: Context) = refresh(context, widgetIds(context))
 
         /** Goes on when the screen that asked for it closes. */
-        fun refreshInBackground(context: Context) {
+        fun refreshInBackground(context: Context) = inBackground { refreshAll(context) }
+
+        fun returnInBackground(context: Context) = inBackground { returnToNow(context) }
+
+        private fun inBackground(block: suspend () -> Unit) {
             background.launch {
                 try {
-                    refreshAll(context)
+                    block()
                 } catch (e: Exception) {
                     Log.w("UpcomingWidget", "Drawing the widget failed", e)
                 }
@@ -245,20 +251,28 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
         }
 
         /** After a tap. */
-        suspend fun redraw(context: Context, id: GlanceId) =
-            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), toNow = false, reuse = REUSE_FOR)
+        suspend fun redraw(context: Context, id: GlanceId, moved: Int = 0) =
+            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), moved, reuse = REUSE_FOR)
 
-        /** Moves the timeline back to now, without reading everything again. */
-        suspend fun returnToNow(context: Context) = refresh(context, widgetIds(context), reuse = REUSE_FOR)
+        /** Undoes taps on the arrows. */
+        suspend fun returnToNow(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            val ahead = widgetIds(context).filter { appWidgetId ->
+                val id = manager.getGlanceIdBy(appWidgetId)
+                val moved = (getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[STEP_KEY] ?: 0) > 0
+                if (moved) updateAppWidgetState(context, id) { it.remove(STEP_KEY) }
+                moved
+            }
+            refresh(context, ahead.toIntArray(), reuse = REUSE_FOR)
+        }
 
         fun widgetIds(context: Context): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, UpcomingWidgetReceiver::class.java))
 
-        /** [toNow] undoes how far the timeline was swiped. */
         suspend fun refresh(
             context: Context,
             appWidgetIds: IntArray,
-            toNow: Boolean = true,
+            moved: Int = 0,
             reuse: Duration = Duration.ZERO,
         ) = withContext(Dispatchers.Default) {
             oneAtATime.withLock {
@@ -269,38 +283,18 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
                     val id = manager.getGlanceIdBy(appWidgetId)
                     val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
                     val sizes = manager.getAppWidgetSizes(id)
-                    val views = widgetViews(context, data, viewFrom(state, data.now), sizes, id, toNow)
+                    val views = widgetViews(context, data, viewFrom(state).copy(moved = moved), sizes, id)
                     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
                 }
-                ReturnToNow.schedule(context)
             }
         }
     }
 }
 
-/**
- * Puts the widget together with Glance, and then adds the timeline's pictures.
- * Glance can't do that part: home screens fill a list only when it is filled by
- * the outermost layout, and views of our own are never that in Glance.
- */
+/** Puts the widget together, for each of the [sizes] it can have. */
 @OptIn(ExperimentalGlanceApi::class)
-suspend fun widgetViews(
-    context: Context,
-    data: WidgetData,
-    view: WidgetView,
-    sizes: List<DpSize>,
-    id: GlanceId,
-    toNow: Boolean = true,
-): RemoteViews {
-    if (!canSwipeTimeline) return UpcomingWidget(data, view, size = null).runComposition(context, id, sizes = sizes).first()
-    val views = sizes.distinct().associate { size ->
-        val layout = WidgetLayout(size, view)
-        val one = UpcomingWidget(data, view, size).runComposition(context, id).first()
-        if (layout.swipe) fillStrip(context, one, layout.stripKey(data, data.shown(view)), toNow)
-        SizeF(size.width.value, size.height.value) to one
-    }
-    return views.values.singleOrNull() ?: RemoteViews(views)
-}
+suspend fun widgetViews(context: Context, data: WidgetData, view: WidgetView, sizes: List<DpSize>, id: GlanceId): RemoteViews =
+    UpcomingWidget(data, view).runComposition(context, id, sizes = sizes.distinct()).first()
 
 class UpcomingWidgetReceiver : AppWidgetProvider() {
     override fun onEnabled(context: Context) = RefreshWorker.redrawSoon(context)
@@ -336,16 +330,26 @@ class NextFilterAction : ActionCallback {
         }
 }
 
-/** The arrows on Android versions where the timeline can't be swiped. */
-class MoveDayAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
-        change(context, glanceId) { state ->
-            state[UpcomingWidget.DAY_KEY] = parameters[DAY] ?: 0
-            state[UpcomingWidget.DAY_SET_KEY] = Clock.System.now().toEpochMilliseconds()
+/** The arrows. */
+class MoveAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        var moved = 0
+        updateAppWidgetState(context, glanceId) { state ->
+            val before = viewFrom(state).step
+            // Counted from what is stored, so that no tap is lost when tapping fast.
+            val step = (before + (parameters[BY] ?: 0)).coerceIn(0, parameters[LAST] ?: 0)
+            moved = step - before
+            if (moved == 0) return@updateAppWidgetState
+            state[UpcomingWidget.STEP_KEY] = step
+            state[UpcomingWidget.STEP_SET_KEY] = Clock.System.now().toEpochMilliseconds()
         }
+        ReturnToNow.schedule(context)
+        if (moved != 0) UpcomingWidget.redraw(context, glanceId, moved)
+    }
 
     companion object {
-        val DAY = ActionParameters.Key<Int>("day")
+        val BY = ActionParameters.Key<Int>("by")
+        val LAST = ActionParameters.Key<Int>("last")
     }
 }
 
@@ -366,11 +370,11 @@ private suspend fun change(context: Context, id: GlanceId, block: (MutablePrefer
 internal fun filterFrom(name: String?): EntryFilter =
     EntryFilter.entries.firstOrNull { it.name == name } ?: EntryFilter.ALL
 
-private fun viewFrom(state: Preferences, now: Instant): WidgetView {
-    val movedAt = Instant.fromEpochMilliseconds(state[UpcomingWidget.DAY_SET_KEY] ?: 0)
+private fun viewFrom(state: Preferences): WidgetView {
+    val movedAt = Instant.fromEpochMilliseconds(state[UpcomingWidget.STEP_SET_KEY] ?: 0)
     return WidgetView(
         filter = filterFrom(state[UpcomingWidget.FILTER_KEY]),
-        day = if (now - movedAt < LOOK_AHEAD_LIFETIME) state[UpcomingWidget.DAY_KEY] ?: 0 else 0,
+        step = if (Clock.System.now() - movedAt < LOOK_AHEAD_LIFETIME) state[UpcomingWidget.STEP_KEY] ?: 0 else 0,
         list = state[UpcomingWidget.LIST_KEY],
     )
 }
@@ -385,6 +389,7 @@ private class WidgetColors(theme: SkyTheme) {
     val text = pick { it.onSurface }
     val muted = pick { it.onSurfaceVariant }
     val accent = pick { it.primary }
+    val faded = pick { lerp(it.onSurfaceVariant, it.surface, 0.65f) }
     val chip = pick { it.primaryContainer }
     val onChip = pick { it.onPrimaryContainer }
 
@@ -400,17 +405,20 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
     val colors = WidgetColors(data.theme)
     val entries = data.shown(view)
     val next = entries.nextUp(data.now, data.zone)
+    val strip = if (skyHeight > 0.dp) remember(data, entries, layout, context) { layout.strip(context, data, entries) } else null
 
     Box(
         GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(colors.background),
         contentAlignment = Alignment.BottomEnd,
     ) {
         Column(GlanceModifier.fillMaxSize()) {
-            if (skyHeight > 0.dp) {
-                Sky(data, entries, next, view, text, layout)
+            if (strip != null) {
+                Sky(data, strip, next, view, text, layout)
+            }
+            if (layout.bar) {
+                Bar(strip, view, layout.list, colors)
             }
             if (layout.list) {
-                ListBar(view.filter, colors)
                 LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
                     items(entries.filter { it != next || skyHeight == 0.dp }.take(MAX_ROWS), itemId = { it.id.hashCode().toLong() }) { entry ->
                         EntryRow(entry, data, text, colors)
@@ -419,10 +427,11 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
             }
         }
         // In the corner that a thumb reaches most easily.
-        Box(GlanceModifier.padding(ADD_MARGIN)) {
+        val inBar = layout.bar && !layout.list
+        Box(GlanceModifier.padding(if (inBar) SMALL_ADD_MARGIN else ADD_MARGIN)) {
             val primary = ColorProvider(data.theme.primary, data.theme.primary)
-            val size = if (layout.narrow) 40.dp else ADD_SIZE
-            if (layout.list) AddButton(size, colors.accent, colors.background) else AddButton(size, White, primary)
+            val size = if (layout.narrow) 40.dp else if (inBar) SMALL_ADD_SIZE else ADD_SIZE
+            if (layout.bar) AddButton(size, colors.accent, colors.background) else AddButton(size, White, primary)
         }
     }
 }
@@ -430,7 +439,7 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
 @Composable
 private fun Sky(
     data: WidgetData,
-    entries: List<CalendarEntry>,
+    strip: TimelineStrip,
     next: CalendarEntry?,
     view: WidgetView,
     text: EntryText,
@@ -441,19 +450,8 @@ private fun Sky(
     val size = DpSize(layout.size.width, layout.skyHeight)
     val open = next?.let { openEntry(it) } ?: quickAdd()
     Box(GlanceModifier.fillMaxWidth().height(size.height).background(data.theme.night.top)) {
-        if (layout.swipe) {
-            AndroidRemoteViews(emptyStrip(context, size), GlanceModifier.fillMaxSize())
-        } else {
-            val picture = remember(data, entries, layout, view.day, context) {
-                timelineBitmap(context, layout.timeline(data, entries), data.theme, size, layout.style, contentTop = HEADER_HEIGHT, view.day)
-            }
-            Image(
-                provider = ImageProvider(picture),
-                contentDescription = context.getString(R.string.timeline_description),
-                contentScale = ContentScale.FillBounds,
-                modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
-            )
-        }
+        val timeline = remember(strip, view) { strip.views(context, view.step, view.moved) }
+        AndroidRemoteViews(timeline, GlanceModifier.fillMaxSize())
         Column(GlanceModifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, end = 8.dp)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(GlanceModifier.defaultWeight().clickable(open)) {
@@ -466,18 +464,13 @@ private fun Sky(
                         CountdownText(next, data, text, if (size.width < WIDE) 25 else 30)
                     }
                 }
-                if (!narrow) {
-                    if (!layout.swipe) {
-                        if (view.day > 0) {
-                            RoundButton(R.drawable.ic_prev, R.string.widget_back, moveTo(view.day - 1))
-                            Spacer(GlanceModifier.width(4.dp))
-                        }
-                        RoundButton(R.drawable.ic_next, R.string.widget_forward, moveTo(view.day + 1))
-                    }
-                    if (!layout.list) {
-                        Spacer(GlanceModifier.width(4.dp))
-                        RoundButton(R.drawable.ic_down, R.string.widget_show_list, showList(true))
-                    }
+                if (!narrow && !layout.bar) {
+                    // So low that the top is within reach too.
+                    Arrow(-1, strip, view, 40.dp, OnSkyButton, White, FadedWhite)
+                    Spacer(GlanceModifier.width(28.dp))
+                    Arrow(1, strip, view, 40.dp, OnSkyButton, White, FadedWhite)
+                    Spacer(GlanceModifier.width(12.dp))
+                    RoundButton(R.drawable.ic_down, R.string.widget_show_list, showList(true), OnSkyButton, White, 40.dp)
                 }
             }
             if (next != null) {
@@ -514,8 +507,30 @@ private fun AddButton(size: Dp, background: androidx.glance.unit.ColorProvider, 
     ) { Icon(R.drawable.ic_add, color, 26) }
 }
 
-private fun moveTo(day: Int) =
-    actionRunCallback<MoveDayAction>(actionParametersOf(MoveDayAction.DAY to day.coerceIn(0, TIMELINE_DAYS - 2)))
+/**
+ * Fades when it can't go further, but stays, so that the other arrow doesn't move below the thumb. The
+ * widget also keeps the same views that way, and home screens can update it without building it anew.
+ */
+@Composable
+private fun Arrow(
+    by: Int,
+    strip: TimelineStrip,
+    view: WidgetView,
+    size: Dp,
+    background: androidx.glance.unit.ColorProvider,
+    color: androidx.glance.unit.ColorProvider,
+    faded: androidx.glance.unit.ColorProvider,
+) {
+    val possible = view.step.coerceIn(0, strip.lastStep) + by in 0..strip.lastStep
+    RoundButton(
+        if (by > 0) R.drawable.ic_next else R.drawable.ic_prev,
+        if (by > 0) R.string.widget_forward else R.string.widget_back,
+        actionRunCallback<MoveAction>(actionParametersOf(MoveAction.BY to by, MoveAction.LAST to strip.lastStep)),
+        if (possible) background else Transparent,
+        if (possible) color else faded,
+        size,
+    )
+}
 
 private fun showList(show: Boolean) = actionRunCallback<ShowListAction>(actionParametersOf(ShowListAction.SHOW to show))
 
@@ -543,54 +558,79 @@ private fun CountdownText(entry: CalendarEntry, data: WidgetData, text: EntryTex
     }
 }
 
+private val Transparent = ColorProvider(Color.Transparent, Color.Transparent)
+private val FadedWhite = ColorProvider(Color(0x66FFFFFF), Color(0x66FFFFFF))
+private val OnSkyButton = ColorProvider(Color(0x40000000), Color(0x40000000))
+
 @Composable
-private fun RoundButton(icon: Int, label: Int, action: Action) {
+private fun RoundButton(
+    icon: Int,
+    label: Int,
+    action: Action,
+    background: androidx.glance.unit.ColorProvider,
+    color: androidx.glance.unit.ColorProvider,
+    size: Dp,
+) {
     val description = LocalContext.current.getString(label)
     Box(
         GlanceModifier
-            .size(38.dp)
-            .cornerRadius(19.dp)
-            .background(Color(0x40000000))
+            .size(size)
+            .cornerRadius(size / 2)
+            .background(background)
             .clickable(action)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, White, 17) }
+    ) { Icon(icon, color, 20) }
 }
 
-/** The filter, and the button that closes the list again. */
+/** The arrows in the middle, between what belongs to the list: the filter, and the button that opens or closes it. */
 @Composable
-private fun ListBar(filter: EntryFilter, colors: WidgetColors) {
+private fun Bar(strip: TimelineStrip?, view: WidgetView, list: Boolean, colors: WidgetColors) {
     val context = LocalContext.current
-    val label = context.getString(filterLabel(filter))
     Row(
-        GlanceModifier.fillMaxWidth().height(BAR_HEIGHT).padding(start = 16.dp, end = 8.dp),
+        GlanceModifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            context.getString(R.string.widget_list_title),
-            style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            modifier = GlanceModifier.defaultWeight(),
-            maxLines = 1,
-        )
-        Box(
-            GlanceModifier
-                .height(30.dp)
-                .cornerRadius(15.dp)
-                .background(colors.chip)
-                .padding(horizontal = 12.dp)
-                .clickable(actionRunCallback<NextFilterAction>())
-                .semantics { contentDescription = context.getString(R.string.widget_filter_description, label) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(label, style = TextStyle(color = colors.onChip, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.CenterStart) {
+            if (list) {
+                Filter(view.filter, colors)
+            } else {
+                RoundButton(R.drawable.ic_down, R.string.widget_show_list, showList(true), colors.background, colors.muted, 44.dp)
+            }
         }
-        Box(
-            GlanceModifier
-                .size(38.dp)
-                .clickable(showList(false))
-                .semantics { contentDescription = context.getString(R.string.widget_hide_list) },
-            contentAlignment = Alignment.Center,
-        ) { Icon(R.drawable.ic_up, colors.muted, 17) }
+        if (strip != null) {
+            Arrow(-1, strip, view, ARROW_SIZE, colors.chip, colors.onChip, colors.faded)
+            Spacer(GlanceModifier.width(if (LocalSize.current.width < WIDE) ARROW_GAP / 2 else ARROW_GAP))
+            Arrow(1, strip, view, ARROW_SIZE, colors.chip, colors.onChip, colors.faded)
+        } else {
+            Text(
+                context.getString(R.string.widget_list_title),
+                style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
+        }
+        Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.CenterEnd) {
+            if (list) RoundButton(R.drawable.ic_up, R.string.widget_hide_list, showList(false), colors.background, colors.muted, 44.dp)
+        }
+    }
+}
+
+/** Tapping it moves to the next filter. */
+@Composable
+private fun Filter(filter: EntryFilter, colors: WidgetColors) {
+    val context = LocalContext.current
+    val label = context.getString(filterLabel(filter))
+    Box(
+        GlanceModifier
+            .height(32.dp)
+            .cornerRadius(16.dp)
+            .background(colors.chip)
+            .padding(horizontal = 14.dp)
+            .clickable(actionRunCallback<NextFilterAction>())
+            .semantics { contentDescription = context.getString(R.string.widget_filter_description, label) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = TextStyle(color = colors.onChip, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
 }
 

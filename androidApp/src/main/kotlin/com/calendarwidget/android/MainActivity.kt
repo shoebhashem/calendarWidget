@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Often back to the home screen, where the widget should show what is next.
-        if (!isChangingConfigurations) UpcomingWidget.refreshInBackground(applicationContext)
+        if (!isChangingConfigurations) UpcomingWidget.returnInBackground(applicationContext)
     }
 
     override fun onResume() {
@@ -103,9 +103,6 @@ class MainActivity : ComponentActivity() {
         /** The action makes each entry's intent distinct, or Android would reuse the first one. */
         fun openEntryIntent(context: Context, entryId: String): Intent =
             Intent(context, MainActivity::class.java).setAction("open:$entryId").putExtra(EXTRA_ENTRY, entryId)
-
-        /** Completes an intent for this activity, so that it opens an entry. */
-        fun entryExtras(entryId: String): Intent = Intent().putExtra(EXTRA_ENTRY, entryId)
 
         /** Opens the full form, filled in with what was already written. */
         fun formIntent(context: Context, text: String): Intent =
