@@ -130,7 +130,7 @@ fun emptyStrip(context: Context, size: DpSize): RemoteViews =
 
 /** Fills the strip in [widget], which has to be the outermost layout: home screens ignore this in any other. */
 @RequiresApi(Build.VERSION_CODES.S)
-fun fillStrip(context: Context, widget: RemoteViews, key: StripKey, moveBy: Int) {
+fun fillStrip(context: Context, widget: RemoteViews, key: StripKey) {
     val text = EntryText(context)
     val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
     StripPictures.get(context, key).forEachIndexed { index, picture ->
@@ -145,7 +145,6 @@ fun fillStrip(context: Context, widget: RemoteViews, key: StripKey, moveBy: Int)
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         ),
     )
-    if (moveBy != 0) widget.setRelativeScrollPosition(R.id.strip, moveBy)
 }
 
 @RequiresApi(Build.VERSION_CODES.S)

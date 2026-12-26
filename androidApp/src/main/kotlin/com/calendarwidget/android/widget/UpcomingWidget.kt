@@ -132,6 +132,9 @@ private val MIN_SKY_HEIGHT = 164.dp
 
 private val BAR_HEIGHT = 40.dp
 
+private val ADD_SIZE = 52.dp
+private val ADD_MARGIN = 10.dp
+
 /** Height the countdown takes on top of the sky. */
 private val HEADER_HEIGHT = 64.dp
 
@@ -147,12 +150,6 @@ private const val MAX_ON_TIMELINE = 22
 private val LOOK_AHEAD_LIFETIME = 30.minutes
 
 private val REUSE_FOR = 5.minutes
-
-/**
- * How far an arrow moves the timeline: to the first day that isn't in view.
- * It takes two, because a list that is shrunk counts its last visible row as hidden.
- */
-private const val STRIP_STEP = 2
 
 data class WidgetData(
     val entries: List<CalendarEntry>,
@@ -249,11 +246,11 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
             }
         }
 
-        /** After a tap. [moveBy] scrolls the timeline that many pieces, for those who rather tap than swipe. */
-        suspend fun redraw(context: Context, id: GlanceId, moveBy: Int = 0) =
-            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), moveBy, reuse = REUSE_FOR)
+        /** After a tap. */
+        suspend fun redraw(context: Context, id: GlanceId) =
+            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), reuse = REUSE_FOR)
 
-        suspend fun refresh(context: Context, appWidgetIds: IntArray, moveBy: Int = 0, reuse: Duration = Duration.ZERO) = withContext(Dispatchers.Default) {
+        suspend fun refresh(context: Context, appWidgetIds: IntArray, reuse: Duration = Duration.ZERO) = withContext(Dispatchers.Default) {
             oneAtATime.withLock {
                 if (appWidgetIds.isEmpty()) return@withLock
                 val data = loaded?.takeIf { Clock.System.now() - it.now < reuse } ?: load(context).also { loaded = it }
@@ -262,7 +259,7 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
                     val id = manager.getGlanceIdBy(appWidgetId)
                     val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
                     val sizes = manager.getAppWidgetSizes(id)
-                    val views = widgetViews(context, data, viewFrom(state, data.now), sizes, id, moveBy)
+                    val views = widgetViews(context, data, viewFrom(state, data.now), sizes, id)
                     AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
                 }
             }
@@ -282,13 +279,12 @@ suspend fun widgetViews(
     view: WidgetView,
     sizes: List<DpSize>,
     id: GlanceId,
-    moveBy: Int = 0,
 ): RemoteViews {
     if (!canSwipeTimeline) return UpcomingWidget(data, view, size = null).runComposition(context, id, sizes = sizes).first()
     val views = sizes.distinct().associate { size ->
         val layout = WidgetLayout(size, view)
         val one = UpcomingWidget(data, view, size).runComposition(context, id).first()
-        if (layout.swipe) fillStrip(context, one, layout.stripKey(data, data.shown(view)), moveBy)
+        if (layout.swipe) fillStrip(context, one, layout.stripKey(data, data.shown(view)))
         SizeF(size.width.value, size.height.value) to one
     }
     return views.values.singleOrNull() ?: RemoteViews(views)
@@ -336,16 +332,6 @@ class MoveDayAction : ActionCallback {
 
     companion object {
         val DAY = ActionParameters.Key<Int>("day")
-    }
-}
-
-/** The arrows next to a timeline that can also be swiped. */
-class MoveStripAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
-        UpcomingWidget.redraw(context, glanceId, moveBy = parameters[BY] ?: STRIP_STEP)
-
-    companion object {
-        val BY = ActionParameters.Key<Int>("by")
     }
 }
 
@@ -401,17 +387,28 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
     val entries = data.shown(view)
     val next = entries.nextUp(data.now, data.zone)
 
-    Column(GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(colors.background)) {
-        if (skyHeight > 0.dp) {
-            Sky(data, entries, next, view, text, layout)
-        }
-        if (layout.list) {
-            ListBar(view.filter, colors, add = skyHeight == 0.dp)
-            LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(entries.filter { it != next || skyHeight == 0.dp }.take(MAX_ROWS), itemId = { it.id.hashCode().toLong() }) { entry ->
-                    EntryRow(entry, data, text, colors)
+    Box(
+        GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(24.dp).background(colors.background),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        Column(GlanceModifier.fillMaxSize()) {
+            if (skyHeight > 0.dp) {
+                Sky(data, entries, next, view, text, layout)
+            }
+            if (layout.list) {
+                ListBar(view.filter, colors)
+                LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    items(entries.filter { it != next || skyHeight == 0.dp }.take(MAX_ROWS), itemId = { it.id.hashCode().toLong() }) { entry ->
+                        EntryRow(entry, data, text, colors)
+                    }
                 }
             }
+        }
+        // In the corner that a thumb reaches most easily.
+        Box(GlanceModifier.padding(ADD_MARGIN)) {
+            val primary = ColorProvider(data.theme.primary, data.theme.primary)
+            val size = if (layout.narrow) 40.dp else ADD_SIZE
+            if (layout.list) AddButton(size, colors.accent, colors.background) else AddButton(size, White, primary)
         }
     }
 }
@@ -456,11 +453,7 @@ private fun Sky(
                     }
                 }
                 if (!narrow) {
-                    if (layout.swipe) {
-                        RoundButton(R.drawable.ic_prev, R.string.widget_back, moveStripBy(-STRIP_STEP))
-                        Spacer(GlanceModifier.width(4.dp))
-                        RoundButton(R.drawable.ic_next, R.string.widget_forward, moveStripBy(STRIP_STEP))
-                    } else {
+                    if (!layout.swipe) {
                         if (view.day > 0) {
                             RoundButton(R.drawable.ic_prev, R.string.widget_back, moveTo(view.day - 1))
                             Spacer(GlanceModifier.width(4.dp))
@@ -471,9 +464,7 @@ private fun Sky(
                         Spacer(GlanceModifier.width(4.dp))
                         RoundButton(R.drawable.ic_down, R.string.widget_show_list, showList(true))
                     }
-                    Spacer(GlanceModifier.width(4.dp))
                 }
-                AddButton(if (narrow) 34.dp else 38.dp, White, ColorProvider(data.theme.primary, data.theme.primary))
             }
             if (next != null) {
                 Row(GlanceModifier.clickable(open), verticalAlignment = Alignment.CenterVertically) {
@@ -506,10 +497,8 @@ private fun AddButton(size: Dp, background: androidx.glance.unit.ColorProvider, 
             .clickable(quickAdd())
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Icon(R.drawable.ic_add, color, 22) }
+    ) { Icon(R.drawable.ic_add, color, 26) }
 }
-
-private fun moveStripBy(by: Int) = actionRunCallback<MoveStripAction>(actionParametersOf(MoveStripAction.BY to by))
 
 private fun moveTo(day: Int) =
     actionRunCallback<MoveDayAction>(actionParametersOf(MoveDayAction.DAY to day.coerceIn(0, TIMELINE_DAYS - 2)))
@@ -556,7 +545,7 @@ private fun RoundButton(icon: Int, label: Int, action: Action) {
 
 /** The filter, and the button that closes the list again. */
 @Composable
-private fun ListBar(filter: EntryFilter, colors: WidgetColors, add: Boolean) {
+private fun ListBar(filter: EntryFilter, colors: WidgetColors) {
     val context = LocalContext.current
     val label = context.getString(filterLabel(filter))
     Row(
@@ -588,7 +577,6 @@ private fun ListBar(filter: EntryFilter, colors: WidgetColors, add: Boolean) {
                 .semantics { contentDescription = context.getString(R.string.widget_hide_list) },
             contentAlignment = Alignment.Center,
         ) { Icon(R.drawable.ic_up, colors.muted, 17) }
-        if (add) AddButton(32.dp, colors.accent, colors.background)
     }
 }
 
@@ -597,7 +585,8 @@ private fun EntryRow(entry: CalendarEntry, data: WidgetData, text: EntryText, co
     Row(
         GlanceModifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            // The add button lies over the right side.
+            .padding(start = 14.dp, top = 6.dp, end = ADD_SIZE + ADD_MARGIN, bottom = 6.dp)
             .clickable(openEntry(entry)),
         verticalAlignment = Alignment.CenterVertically,
     ) {

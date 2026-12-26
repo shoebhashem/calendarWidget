@@ -94,7 +94,7 @@
     <string name="error_network">Couldn\'t reach the server. Check your connection and try again.</string>
     <string name="retry">Try again</string>
     <string name="settings_widget">Home screen widget</string>
-    <string name="settings_widget_body">Shows your next date on a timeline, with the following ones in a list. Swipe the timeline sideways, or use its arrows, to see what comes later. Tap + to add something.</string>
+    <string name="settings_widget_body">Shows your next date on a timeline, with the following ones in a list. Swipe the timeline sideways to see what comes later. Tap + to add something.</string>
     <string name="settings_add_widget">Add to home screen</string>
     <string name="settings_widget_manual">Touch and hold your home screen, choose Widgets and find Calendar Widget.</string>
     <string name="settings_calendars">Calendars to show</string>
