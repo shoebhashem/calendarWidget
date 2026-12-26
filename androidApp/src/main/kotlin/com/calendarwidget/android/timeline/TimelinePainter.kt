@@ -104,10 +104,16 @@ private val CardMuted = Color(0xFF5A5C68)
 private val OnSky = Color.White
 private val Rain = Color(0xFF8EC9FF)
 
+/** The card for an event's end has a paler start, to tell it from an event that begins. */
+private const val ENDING_TINT = 0.82f
+
 private val CARD_ICON = 15.dp
 
 /** Days at the start of the strip that are shown even when nothing happens on them. */
 private const val NEAR_DAYS = 3
+
+/** Every day of an event is on the strip when it takes no more days than this. */
+private const val SHORT_TRIP_DAYS = 5
 
 /** Each day of the strip is a picture, so their number is limited. The list has the dates after them. */
 private const val MAX_STRIP_DAYS = 16
@@ -155,9 +161,10 @@ class TimelinePainter(
         val width: Float,
     )
 
-    private val labels: Map<String, CardLabels> = data.entries.associate { it.id to measureCard(it) }
+    private val labels = HashMap<TimelineCard, CardLabels>()
+    private fun labels(card: TimelineCard) = labels.getOrPut(card) { measureCard(card) }
     private val layout = with(density) {
-        val sizes = CardSizes({ labels.getValue(it.id).width }, style.lanes, gap = 8.dp.toPx(), smallShift = 20.dp.toPx())
+        val sizes = CardSizes({ labels(it).width }, style.lanes, gap = 8.dp.toPx(), smallShift = 20.dp.toPx())
         TimelineLayout(data, hourPx, sizes, firstHour = data.hour(data.now) - HOURS_BEFORE)
     }
     val items: List<TimelineItem> get() = layout.items
@@ -173,10 +180,18 @@ class TimelinePainter(
 
     fun startOf(day: LocalDate): Float = layout.x(data.startOf(day))
 
-    /** The next days, and every later day on which something starts, with a short step over the days in between. */
+    /**
+     * The next days, and every later day on which something starts or ends, with a short step over the days in
+     * between. Short trips are shown whole.
+     */
     fun strip(): List<StripPart> {
         val gapWidth = with(density) { GAP_WIDTH.toPx() }
         val days = items.map { maxOf(data.day(it.start), data.today) }.toSortedSet()
+        for (item in items.filter { it.ending }) {
+            val first = maxOf(item.entry.date, data.today)
+            val length = first.daysUntil(item.entry.endDate)
+            if (length < SHORT_TRIP_DAYS) for (i in 1 until length) days.add(first.plus(i, DateTimeUnit.DAY))
+        }
         for (i in 0 until NEAR_DAYS) days.add(data.today.plus(i, DateTimeUnit.DAY))
         val parts = mutableListOf<StripPart>()
         var travel = 0f
@@ -190,7 +205,7 @@ class TimelinePainter(
             val from = if (index == 0) minOf(data.hour(data.now) - HOURS_BEFORE, end - 9) else data.startOf(day)
             // Cards of the evening may reach past midnight.
             val lastCard = items.filter { it.lane != null && it.left >= layout.x(from) && it.left < layout.x(end) }
-                .maxOfOrNull { it.left + labels.getValue(it.entry.id).width + 8 * density.density }
+                .maxOfOrNull { it.left + labels(it.card).width + 8 * density.density }
             val until = if (!alone || lastCard == null) end else maxOf(end, layout.hour(lastCard))
             val afterGap = parts.lastOrNull()?.skipped?.let { it > 0 } == true
             val scroll = layout.x(from)
@@ -220,9 +235,10 @@ class TimelinePainter(
         }
         ground(view)
         val track = trackY(view)
-        items.filter { it.start < part.from && it.end > part.dayEnd + 1 }.forEach { item ->
+        items.filter { !it.ending && it.start < part.from && it.end > part.dayEnd + 1 }.forEach { item ->
             val share = ((item.end - part.dayEnd) / (part.to - part.dayEnd)).coerceIn(0f, 1f)
-            drawRect(barColor(item), Offset(0f, track - 2.5.dp.toPx()), Size(size.width * share, 5.dp.toPx()))
+            val height = barHeight(item)
+            drawRect(barColor(item), Offset(0f, track - height / 2), Size(size.width * share, height))
         }
         val step = 9.dp.toPx()
         var x = step / 2 + (size.width % step) / 2
@@ -239,9 +255,9 @@ class TimelinePainter(
     }
 
     /** The cards on one piece of the strip, to make them react to taps. */
-    fun cards(part: StripPart, size: Size, contentTop: Float): List<Pair<CalendarEntry, Rect>> =
+    fun cards(part: StripPart, size: Size, contentTop: Float): List<Pair<TimelineCard, Rect>> =
         if (part.skipped > 0) emptyList()
-        else items.mapNotNull { item -> cardRect(item, part.scroll, size, contentTop)?.let { item.entry to it } }
+        else items.mapNotNull { item -> cardRect(item, part.scroll, size, contentTop)?.let { item.card to it } }
 
     /** The entry whose card is under a tap. */
     fun entryAt(tap: Offset, scroll: Float, size: Size, contentTop: Float): CalendarEntry? =
@@ -570,7 +586,7 @@ class TimelinePainter(
                     Offset(left, view.top), Offset(left, size.height), 1.dp.toPx(),
                 )
             }
-            val hidden = items.count { it.lane == null && it.start >= start && it.start < end }
+            val hidden = items.count { it.lane == null && !it.ending && it.start >= start && it.start < end }
             val more = if (hidden > 0) "  +$hidden" else ""
             val name = measure(text.shortDay(day) + more, dayStyle)
             val pad = 10.dp.toPx()
@@ -706,13 +722,15 @@ class TimelinePainter(
     private fun DrawScope.trackY(view: View) = view.ground + 3.dp.toPx()
 
     private fun DrawScope.events(view: View) {
-        val shown = items.filter { it.end >= view.firstHour && it.start <= view.lastHour }
+        // The thick bars of long events lie below the others.
+        val shown = items.filter { !it.ending && it.end >= view.firstHour && it.start <= view.lastHour }.sortedByDescending { it.end - it.start }
         val track = trackY(view)
         shown.forEach { item ->
             val color = barColor(item)
             val from = view.x(item.start)
             val to = maxOf(view.x(item.end), from + 5.dp.toPx())
-            drawRoundRect(color, Offset(from, track - 2.5.dp.toPx()), Size(to - from, 5.dp.toPx()), CornerRadius(3.dp.toPx()))
+            val height = barHeight(item)
+            drawRoundRect(color, Offset(from, track - height / 2), Size(to - from, height), CornerRadius(height / 2))
         }
         val cards = items.mapNotNull { item -> cardRect(item, view.scroll, view.size, view.top)?.let { item to it } }
         cards.filter { !it.first.allDay && it.first.start >= 0 }.forEach { (item, rect) ->
@@ -722,8 +740,17 @@ class TimelinePainter(
                 drawLine(CardColor.copy(alpha = cardAlpha(rect, view.top)), Offset(x, rect.bottom - 12.dp.toPx()), Offset(x, track), 2.dp.toPx())
             }
         }
+        shown.filter { isLong(it) }.forEach { item ->
+            val end = Offset(view.x(item.end), track)
+            drawCircle(CardColor, 5.5.dp.toPx(), end)
+            drawCircle(theme.color(item.entry), 3.5.dp.toPx(), end)
+        }
         cards.forEach { (item, rect) -> card(item, rect, cardAlpha(rect, view.top)) }
     }
+
+    private fun isLong(item: TimelineItem) = item.end - item.start > 24
+
+    private fun DrawScope.barHeight(item: TimelineItem) = (if (isLong(item)) 8.dp else 5.dp).toPx()
 
     private fun barColor(item: TimelineItem) = lerp(theme.color(item.entry), Color.White, 0.35f)
 
@@ -732,7 +759,7 @@ class TimelinePainter(
 
     private fun cardRect(item: TimelineItem, scroll: Float, size: Size, contentTop: Float): Rect? = with(density) {
         val lane = item.lane ?: return null
-        val width = labels.getValue(item.entry.id).width
+        val width = labels(item.card).width
         val bottom = size.height - style.landHeight.toPx() - style.cardGap.toPx() - lane * LANE_HEIGHT.toPx()
         val top = bottom - CARD_HEIGHT.toPx()
         val left = item.left - scroll
@@ -743,12 +770,12 @@ class TimelinePainter(
         val corner = CornerRadius(13.dp.toPx())
         drawRoundRect(Color.Black.copy(alpha = 0.16f * alpha), rect.topLeft + Offset(0f, 2.dp.toPx()), rect.size, corner)
         drawRoundRect(CardColor.copy(alpha = alpha), rect.topLeft, rect.size, corner)
-        val labels = labels.getValue(item.entry.id)
+        val labels = labels(item.card)
         val color = theme.color(item.entry)
         val block = Path().apply {
             addRoundRect(RoundRect(Rect(rect.topLeft, Size(labels.leftWidth, rect.height)), topLeft = corner, bottomLeft = corner))
         }
-        drawPath(block, color.copy(alpha = alpha))
+        drawPath(block, (if (item.ending) lerp(color, CardColor, ENDING_TINT) else color).copy(alpha = alpha))
         val unitHeight = labels.unit?.size?.height ?: 0
         // The lines of the number and its unit overlap a little, to sit close together.
         val tuck = if (labels.unit == null) 0f else 3.dp.toPx()
@@ -766,10 +793,12 @@ class TimelinePainter(
         drawText(labels.detail, topLeft = Offset(x, y + labels.title.size.height), alpha = alpha)
     }
 
-    private fun measureCard(entry: CalendarEntry): CardLabels = with(density) {
-        val parts = text.timeLeft(entry, data.now, data.zone, style.live)
-        val left = measure(parts.value, label(if (parts.unit == null) 14.sp else 19.sp, Color.White, FontWeight.ExtraBold))
-        val unit = parts.unit?.let { measure(it, label(11.sp, Color.White, FontWeight.Bold)) }
+    private fun measureCard(card: TimelineCard): CardLabels = with(density) {
+        val entry = card.entry
+        val onColor = if (card.ending) theme.color(entry) else Color.White
+        val parts = text.timeLeft(if (card.ending) entry.atItsEnd() else entry, data.now, data.zone, style.live)
+        val left = measure(parts.value, label(if (parts.unit == null) 14.sp else 19.sp, onColor, FontWeight.ExtraBold))
+        val unit = parts.unit?.let { measure(it, label(11.sp, onColor, FontWeight.Bold)) }
         val leftWidth = maxOf(COUNTDOWN_MIN_WIDTH.toPx(), maxOf(left.size.width, unit?.size?.width ?: 0) + 14.dp.toPx())
         val around = leftWidth + 19.dp.toPx()
         val icon = CARD_ICON.toPx() + 4.dp.toPx()
@@ -778,9 +807,23 @@ class TimelinePainter(
             constraints = Constraints(maxWidth = (CARD_MAX_WIDTH.toPx() - around - taken).toInt()), density = this@TimelinePainter.density,
         )
         val title = line(text.title(entry), label(14.sp, CardText, FontWeight.Bold), icon)
-        val detail = line(text.whenText(entry) ?: text.source(entry), label(11.sp, CardMuted, FontWeight.Medium), 0f)
+        val detail = line(detail(card), label(11.sp, CardMuted, FontWeight.Medium), 0f)
         CardLabels(left, unit, leftWidth, title, detail, around + maxOf(title.size.width + icon, detail.size.width.toFloat()))
     }
+
+    private fun detail(card: TimelineCard): String {
+        val entry = card.entry
+        val endTime = entry.endTime
+        return when {
+            card.ending -> text.ending(entry)
+            // On the last day, the time says more than the date.
+            entry.date < data.today && entry.endDate == data.today && endTime != null && entry.endsAtTime -> text.until(endTime)
+            else -> text.whenText(entry) ?: text.source(entry)
+        }
+    }
+
+    /** Counting down to the end instead of the start. */
+    private fun CalendarEntry.atItsEnd() = copy(date = endDate, startTime = endTime.takeIf { endsAtTime })
 
     private fun DrawScope.icon(@DrawableRes id: Int, bounds: Rect, color: Color, alpha: Float) {
         val drawable = icons.getOrPut(id) { requireNotNull(context.getDrawable(id)).mutate() }

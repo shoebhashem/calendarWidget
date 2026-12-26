@@ -25,9 +25,9 @@ import com.calendarwidget.android.EntryText
 import com.calendarwidget.android.MainActivity
 import com.calendarwidget.android.R
 import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.TimelineCard
 import com.calendarwidget.android.timeline.TimelineData
 import com.calendarwidget.android.timeline.TimelineStyle
-import com.calendarwidget.shared.model.CalendarEntry
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
 import kotlin.math.round
@@ -67,7 +67,7 @@ class StripPicture(
 )
 
 /** Where a card is in its picture, in dp. */
-class StripCard(val entry: CalendarEntry, val area: Rect)
+class StripCard(val card: TimelineCard, val area: Rect)
 
 /** Drawing takes a while, so the pictures are kept for when only something else in the widget changes. */
 object StripPictures {
@@ -107,9 +107,9 @@ object StripPictures {
                 CanvasDrawScope().draw(density, LayoutDirection.Ltr, canvas, whole) {
                     with(painter) { paintPart(part, top) }
                 }
-                val shown = cards.filter { (_, card) -> card.overlaps(area) }.map { (entry, card) ->
-                    val visible = card.intersect(area).translate(-left, 0f)
-                    StripCard(entry, Rect(visible.left / scale, visible.top / scale, visible.right / scale, visible.bottom / scale))
+                val shown = cards.filter { (_, card) -> card.overlaps(area) }.map { (card, whole) ->
+                    val visible = whole.intersect(area).translate(-left, 0f)
+                    StripCard(card, Rect(visible.left / scale, visible.top / scale, visible.right / scale, visible.bottom / scale))
                 }
                 StripPicture(compressed(bitmap), area.width / scale, overlap / scale, shown)
             }
@@ -130,7 +130,7 @@ fun emptyStrip(context: Context, size: DpSize): RemoteViews =
 
 /** Fills the strip in [widget], which has to be the outermost layout: home screens ignore this in any other. */
 @RequiresApi(Build.VERSION_CODES.S)
-fun fillStrip(context: Context, widget: RemoteViews, key: StripKey, moveBy: Int) {
+fun fillStrip(context: Context, widget: RemoteViews, key: StripKey) {
     val text = EntryText(context)
     val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
     StripPictures.get(context, key).forEachIndexed { index, picture ->
@@ -145,7 +145,6 @@ fun fillStrip(context: Context, widget: RemoteViews, key: StripKey, moveBy: Int)
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         ),
     )
-    if (moveBy != 0) widget.setRelativeScrollPosition(R.id.strip, moveBy)
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
@@ -167,9 +166,10 @@ private fun partViews(context: Context, picture: StripPicture, key: StripKey, te
                 setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, card.area.top, dp)
                 setViewLayoutWidth(id, card.area.width, dp)
                 setViewLayoutHeight(id, card.area.height, dp)
-                val left = text.countdown(card.entry, key.data.now, key.data.zone)
-                setContentDescription(id, "${text.title(card.entry)}, $left")
-                setOnClickFillInIntent(id, MainActivity.entryExtras(card.entry.id))
+                val entry = card.card.entry
+                val time = if (card.card.ending) text.ending(entry) else text.countdown(entry, key.data.now, key.data.zone)
+                setContentDescription(id, "${text.title(entry)}, $time")
+                setOnClickFillInIntent(id, MainActivity.entryExtras(entry.id))
             }
         }
     }

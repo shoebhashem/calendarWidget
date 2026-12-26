@@ -59,6 +59,8 @@ import com.calendarwidget.android.widget.WidgetView
 import com.calendarwidget.android.widget.widgetViews
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 import java.lang.reflect.Proxy
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -110,7 +112,7 @@ class ScreenshotTest {
         val state = Samples.busy
         val data = TimelineData(state.now, state.zone, state.entries.orEmpty())
         for (lanes in 1..3) {
-            val layout = TimelineLayout(data, 32f, CardSizes({ 200f + it.title.length * 10 }, lanes, gap = 8f, smallShift = 40f), 8f)
+            val layout = TimelineLayout(data, 32f, CardSizes({ 200f + it.entry.title.length * 10 }, lanes, gap = 8f, smallShift = 40f), 8f)
             assertEquals(data.entries.size, layout.items.size)
             layout.items.groupBy { it.lane }.forEach { (lane, items) ->
                 assertNotNull(lane)
@@ -122,6 +124,33 @@ class ScreenshotTest {
             for (hour in listOf(-5f, 0f, 13.5f, 40f, 500f)) assertEquals(hour, layout.hour(layout.x(hour)), 0.01f)
         }
     }
+
+    /** What takes several days also has a card where it ends. */
+    @Test
+    fun longEventsShowTheirEnd() {
+        fun endings(state: UpcomingState): Map<String, Float> {
+            val data = TimelineData(state.now, state.zone, state.entries.orEmpty())
+            return TimelineLayout(data, 32f, CardSizes({ 200f }, 2, gap = 8f, smallShift = 40f), 8f).items
+                .filter { it.ending }.associate { it.entry.title to it.start }
+        }
+        // The trip ends at 16 on the third day after today, the festival's last day is the tenth.
+        assertEquals(mapOf("Stockholm" to 3 * 24 + 16f, "Festival" to 10 * 24f), endings(Samples.trip))
+        // Its card for today already says when it ends.
+        assertEquals(setOf("Festival"), endings(Samples.lastTripDay).keys)
+        val party = Samples.trip.entries!!.first().copy(
+            startTime = kotlinx.datetime.LocalTime(20, 0), endDate = Samples.summerDay.plus(1, DateTimeUnit.DAY), endTime = kotlinx.datetime.LocalTime(2, 0),
+        )
+        assertEquals(emptyMap<String, Float>(), endings(Samples.trip.copy(entries = listOf(party))))
+    }
+
+    @Test
+    fun tripInTheApp() = screen("trip") { UpcomingScreen(Samples.trip, Samples) { } }
+
+    @Test
+    fun widgetTrip() = swipeThrough("widget-trip", Samples.trip)
+
+    @Test
+    fun widgetLastTripDay() = widget("widget-trip-last-day", 340, 430, data = widgetData(Samples.lastTripDay))
 
     @Test
     fun themes() {
