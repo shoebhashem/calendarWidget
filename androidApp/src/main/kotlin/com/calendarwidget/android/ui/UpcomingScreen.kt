@@ -32,8 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -68,6 +66,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -88,8 +87,7 @@ interface UpcomingActions {
     fun select(id: String?)
     fun allowCalendar()
     fun usePhoneLocation()
-    fun addEvent()
-    fun addBirthday()
+    fun add()
     fun editBirthday(id: String)
     fun deleteBirthday(id: String)
     fun openInCalendar(entry: CalendarEntry)
@@ -153,7 +151,7 @@ fun UpcomingScreen(
                 )
                 Column(Modifier.padding(top = statusBar).fillMaxWidth()) {
                     if (next != null) {
-                        NextUp(next, state, text) { scope.launch { timeline.show(next) } }
+                        NextUp(next, state, text, room = if (timeline.away || state.local.place == null) 150.dp else 0.dp) { scope.launch { timeline.show(next) } }
                     } else if (state.entries != null) {
                         NothingNext()
                     }
@@ -163,7 +161,8 @@ fun UpcomingScreen(
                     away = timeline.away,
                     onPlace = actions::usePhoneLocation,
                     onNow = { scope.launch { timeline.showNow() } },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = statusBar + HEADER_HEIGHT - 4.dp, end = 12.dp),
+                    // Next to the countdown, where it covers no events.
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = statusBar + 14.dp, end = 12.dp),
                 )
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp)) {
@@ -212,7 +211,7 @@ private fun LightStatusBarIcons() {
 }
 
 @Composable
-private fun NextUp(entry: CalendarEntry, state: UpcomingState, text: EntryText, onClick: () -> Unit) {
+private fun NextUp(entry: CalendarEntry, state: UpcomingState, text: EntryText, room: Dp, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -226,7 +225,8 @@ private fun NextUp(entry: CalendarEntry, state: UpcomingState, text: EntryText, 
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-1.2).sp,
             maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 46.sp),
+            modifier = Modifier.padding(end = room),
+            autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 46.sp),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(entryIcon(entry)), null, Modifier.size(24.dp), tint = Color.White)
@@ -305,40 +305,28 @@ private fun EntryRow(entry: CalendarEntry, state: UpcomingState, text: EntryText
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(38.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(entry.date.day.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                text = text.weekday(entry.date),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        EntryTile(entry)
-        Spacer(Modifier.width(12.dp))
+        CountdownTile(entry, text, state.now, state.zone)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(entryIcon(entry)), null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = text.title(entry),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                text = text.title(entry),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = text.details(entry),
+                text = listOf(text.shortDay(entry.date), text.details(entry)).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = text.countdown(entry, state.now, state.zone),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
     }
 }
 
@@ -382,26 +370,11 @@ private fun EmptyState(filtered: Boolean) {
 
 @Composable
 private fun AddButton(actions: UpcomingActions) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        FloatingActionButton(
-            onClick = { open = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add)) }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.add_event)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_event), null) },
-                onClick = { open = false; actions.addEvent() },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.add_birthday)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_cake), null) },
-                onClick = { open = false; actions.addBirthday() },
-            )
-        }
-    }
+    FloatingActionButton(
+        onClick = actions::add,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -29,7 +29,14 @@ data class LocalData(
     val forecast: Forecast? = null,
     /** Name of the colour theme; unknown names fall back to the default one. */
     val theme: String? = null,
+    /** Where the last event was added; the next one goes there too. */
+    val lastCalendarKey: String? = null,
 ) {
+    /** The calendars a new event can go to, the likeliest first. */
+    fun calendarsForNewEvents(calendars: List<PhoneCalendar>): List<PhoneCalendar> =
+        calendars.filter { it.writable && isEnabled(it) }.sortedByDescending { it.key == lastCalendarKey }
+
+
     /** Until the user chooses, a calendar follows the phone's own calendar app. */
     fun isEnabled(calendar: PhoneCalendar): Boolean = calendarChoices[calendar.key] ?: calendar.visible
 }

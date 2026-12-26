@@ -70,6 +70,28 @@ class EntryText(private val context: Context) {
             }
         }
 
+    /** The countdown as one large value with a small unit below it: "4" and "days", or only "Today". */
+    data class TimeLeft(val value: String, val unit: String?)
+
+    /** [live] is off where the text stays up for a while, and minutes would soon be wrong. */
+    fun timeLeft(entry: CalendarEntry, now: Instant, zone: TimeZone, live: Boolean = true): TimeLeft {
+        val left = entry.countdown(now, zone)
+        fun days(count: Int) = TimeLeft("$count", context.resources.getQuantityString(R.plurals.unit_days, count))
+        return when {
+            left == Countdown.Ongoing -> TimeLeft(context.getString(R.string.ongoing), null)
+            left is Countdown.Hours && left.hours == 0 && !live -> TimeLeft("<1", context.resources.getQuantityString(R.plurals.unit_hours, 1))
+            left is Countdown.Hours && left.hours == 0 -> TimeLeft("${left.minutes}", context.getString(R.string.unit_minutes))
+            left is Countdown.Hours && left.hours < 24 -> {
+                val hours = if (left.minutes >= 30) left.hours + 1 else left.hours
+                TimeLeft("$hours", context.resources.getQuantityString(R.plurals.unit_hours, hours))
+            }
+            else -> when (val days = entry.daysLeft(now.toLocalDateTime(zone).date)) {
+                0 -> TimeLeft(context.getString(R.string.today), null)
+                else -> days(days)
+            }
+        }
+    }
+
     /** Time, age and whose date it is, for example "10:00 · Private" or "Turns 8 · Sam". */
     fun details(entry: CalendarEntry): String =
         listOfNotNull(whenText(entry), source(entry).takeIf { it.isNotBlank() }).joinToString(" · ")

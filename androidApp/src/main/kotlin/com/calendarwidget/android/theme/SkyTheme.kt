@@ -7,6 +7,7 @@ import com.calendarwidget.android.R
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryKind
 import com.calendarwidget.shared.model.EntrySource
+import kotlin.math.roundToInt
 
 /** The colours of one moment. [top] and [land] carry white text, so keep them dark. */
 data class SkyColors(
@@ -107,8 +108,14 @@ enum class SkyTheme(
         external = Color(0xFF56694F),
     );
 
+    /** Every sky between night and day, because mixing colours well is slow and drawing needs very many. */
+    private val steps by lazy { List(STEPS + 1) { mixed(NIGHT + it * (DAY - NIGHT) / STEPS) } }
+
     /** The sky for a sun this many degrees above the horizon, or below it when negative. */
-    fun at(altitude: Double): SkyColors = when {
+    fun at(altitude: Double): SkyColors =
+        steps[((altitude - NIGHT) / (DAY - NIGHT) * STEPS).roundToInt().coerceIn(0, STEPS)]
+
+    private fun mixed(altitude: Double): SkyColors = when {
         altitude <= NIGHT -> night
         altitude < TWILIGHT -> night.mix(twilight, ((altitude - NIGHT) / (TWILIGHT - NIGHT)).toFloat())
         altitude < GOLDEN -> twilight.mix(golden, ((altitude - TWILIGHT) / (GOLDEN - TWILIGHT)).toFloat())
@@ -128,6 +135,7 @@ enum class SkyTheme(
         private const val TWILIGHT = -4.0
         private const val GOLDEN = 1.0
         private const val DAY = 9.0
+        private const val STEPS = 210
 
         fun named(name: String?): SkyTheme = entries.firstOrNull { it.name == name } ?: DAWN
     }

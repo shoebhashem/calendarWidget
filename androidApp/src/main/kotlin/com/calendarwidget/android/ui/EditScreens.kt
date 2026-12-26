@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.calendarwidget.android.R
 import com.calendarwidget.shared.calendar.NewEvent
 import com.calendarwidget.shared.calendar.PhoneCalendar
+import com.calendarwidget.shared.calendar.QuickAdd
 import com.calendarwidget.shared.model.Birthday
 import com.calendarwidget.shared.model.isLeapYear
 import com.calendarwidget.shared.model.maxDayOfMonth
@@ -54,6 +55,9 @@ import java.time.Month
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.TextStyle
+import kotlinx.datetime.number
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalTime
 import kotlin.time.toKotlinInstant
 
 @Composable
@@ -63,14 +67,16 @@ fun EventScreen(
     onSave: (NewEvent, onResult: (Boolean) -> Unit) -> Unit,
     onBack: () -> Unit,
     now: LocalTime = LocalTime.now(),
+    draft: QuickAdd? = null,
 ) {
-    var title by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf(draft?.title.orEmpty()) }
     var location by rememberSaveable { mutableStateOf("") }
     var calendarKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var allDay by rememberSaveable { mutableStateOf(false) }
-    val firstStart = LocalDateTime.of(today, now).plusHours(1).withMinute(0).withSecond(0).withNano(0)
+    var allDay by rememberSaveable { mutableStateOf(draft?.date != null && draft.time == null) }
+    val nextHour = LocalDateTime.of(today, now).plusHours(1).withMinute(0).withSecond(0).withNano(0)
+    val firstStart = draft?.date?.toJavaLocalDate()?.atTime(draft.time?.toJavaLocalTime() ?: nextHour.toLocalTime()) ?: nextHour
     var start by rememberSaveable { mutableStateOf(firstStart) }
-    var end by rememberSaveable { mutableStateOf(firstStart.plusHours(1)) }
+    var end by rememberSaveable { mutableStateOf(draft?.end(firstStart) ?: firstStart.plusHours(1)) }
     var saving by rememberSaveable { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
 
@@ -143,6 +149,10 @@ fun EventScreen(
     }
 }
 
+/** An end before the start means the next day. */
+internal fun QuickAdd.end(start: LocalDateTime): LocalDateTime? =
+    endTime?.toJavaLocalTime()?.let { start.with(it) }?.let { if (it <= start) it.plusDays(1) else it }
+
 internal fun newEvent(
     calendar: PhoneCalendar,
     title: String,
@@ -165,7 +175,6 @@ internal fun newEvent(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateTimeRow(label: String, value: LocalDateTime, showTime: Boolean, onChange: (LocalDateTime) -> Unit) {
     var pickDate by rememberSaveable { mutableStateOf(false) }
@@ -182,37 +191,42 @@ private fun DateTimeRow(label: String, value: LocalDateTime, showTime: Boolean, 
             }
         }
     }
-    if (pickDate) {
-        // The picker works in UTC midnights.
-        val state = rememberDatePickerState(value.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { pickDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        val date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                        onChange(date.atTime(value.toLocalTime()))
-                    }
-                    pickDate = false
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(stringResource(R.string.cancel)) } },
-        ) { DatePicker(state) }
-    }
-    if (pickTime) {
-        val state = rememberTimePickerState(value.hour, value.minute, DateFormat.is24HourFormat(LocalContext.current))
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    onChange(value.withHour(state.hour).withMinute(state.minute))
-                    pickTime = false
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = { TextButton(onClick = { pickTime = false }) { Text(stringResource(R.string.cancel)) } },
-            text = { TimePicker(state) },
-        )
-    }
+    if (pickDate) DateDialog(value.toLocalDate(), onDismiss = { pickDate = false }) { onChange(it.atTime(value.toLocalTime())) }
+    if (pickTime) TimeDialog(value.toLocalTime(), onDismiss = { pickTime = false }) { onChange(value.with(it)) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateDialog(date: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    // The picker works in UTC midnights.
+    val state = rememberDatePickerState(date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                onDismiss()
+            }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    ) { DatePicker(state) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeDialog(time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+    val state = rememberTimePickerState(time.hour, time.minute, DateFormat.is24HourFormat(LocalContext.current))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                onPick(LocalTime.of(state.hour, state.minute))
+                onDismiss()
+            }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        text = { TimePicker(state) },
+    )
 }
 
 @Composable
@@ -221,11 +235,13 @@ fun BirthdayScreen(
     thisYear: Int,
     onSave: (name: String, month: Int, day: Int, year: Int?) -> Unit,
     onBack: () -> Unit,
+    draft: QuickAdd? = null,
 ) {
-    var name by rememberSaveable { mutableStateOf(birthday?.name.orEmpty()) }
-    var day by rememberSaveable { mutableStateOf(birthday?.day?.toString().orEmpty()) }
-    var month by rememberSaveable { mutableIntStateOf(birthday?.month ?: 1) }
-    var year by rememberSaveable { mutableStateOf(birthday?.birthYear?.toString().orEmpty()) }
+    val date = draft?.date
+    var name by rememberSaveable { mutableStateOf(birthday?.name ?: draft?.title.orEmpty()) }
+    var day by rememberSaveable { mutableStateOf((birthday?.day ?: date?.day)?.toString().orEmpty()) }
+    var month by rememberSaveable { mutableIntStateOf(birthday?.month ?: date?.month?.number ?: 1) }
+    var year by rememberSaveable { mutableStateOf((birthday?.birthYear ?: draft?.birthYear)?.toString().orEmpty()) }
 
     val yearNumber = year.toIntOrNull()
     val yearValid = year.isEmpty() || yearNumber in 1900..thisYear

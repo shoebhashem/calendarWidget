@@ -117,6 +117,18 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
         )
     }
 
+    /** A day with far more on it than fits side by side, some of it at the same time. */
+    val busy = summer.copy(
+        entries = listOf(
+            CalendarEntry("b1", "Anna", summerDay, EntryKind.BIRTHDAY, age = 40, birthdayId = "4"),
+            CalendarEntry("b2", "Grandma's nameday", summerDay),
+        ) + listOf(
+            "Lunch with Kim" to 12, "Football cup" to 13, "Pick up the cake" to 13, "Call the bank" to 14, "Dinner at Sam's" to 18, "Film night" to 21,
+        ).mapIndexed { i, (title, hour) ->
+            CalendarEntry("b1$i", title, summerDay, startTime = LocalTime(hour, 0), endTime = LocalTime(hour + 1, 0), sourceName = "Private")
+        } + summer.entries.orEmpty().drop(2),
+    )
+
     val connections = listOf(
         Connection("c1", "u1", "Kim Lind", "kim@example.com", ConnectionStatus.PENDING),
         Connection("c2", "u2", "Sam Berg", "sam@example.com", ConnectionStatus.ACCEPTED),
@@ -138,8 +150,7 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
     override fun setTheme(theme: SkyTheme) = Unit
     override fun setPlace(place: Place) = Unit
     override suspend fun searchPlaces(name: String) = emptyList<Place>()
-    override fun addEvent() = Unit
-    override fun addBirthday() = Unit
+    override fun add() = Unit
     override fun editBirthday(id: String) = Unit
     override fun deleteBirthday(id: String) = Unit
     override fun openInCalendar(entry: CalendarEntry) = Unit

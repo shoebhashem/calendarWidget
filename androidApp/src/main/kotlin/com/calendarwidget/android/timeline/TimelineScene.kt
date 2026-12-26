@@ -74,22 +74,135 @@ data class TimelineItem(
     val entry: CalendarEntry,
     val start: Float,
     val end: Float,
-    /** Covers whole days, so its card follows along while those days are in view. */
     val allDay: Boolean,
     val lane: Int?,
+    /** Left edge of its card in pixels. To the right of [start] when another card is in the way there. */
+    val left: Float,
 )
 
-/** Gives each entry the lowest lane where its card doesn't cover another one. */
-fun placeItems(data: TimelineData, lanes: Int, cardHours: (CalendarEntry) -> Float): List<TimelineItem> {
-    val freeFrom = FloatArray(lanes) { Float.NEGATIVE_INFINITY }
-    return data.entries
-        .map { it to data.span(it) }
-        .sortedBy { (_, span) -> span.start }
-        .map { (entry, span) ->
-            val allDay = entry.startTime == null
-            val until = if (allDay) span.endInclusive else span.start + cardHours(entry)
-            val lane = freeFrom.indices.firstOrNull { freeFrom[it] <= span.start }
-            if (lane != null) freeFrom[lane] = until
-            TimelineItem(entry, span.start, span.endInclusive, allDay, lane)
+/**
+ * A piece of the widget's timeline, which leaves out days without events.
+ * Hours count from midnight today, like everywhere on the timeline.
+ */
+data class StripPart(
+    val from: Float,
+    val to: Float,
+    /** Midnight after the shown day. */
+    val dayEnd: Float,
+    /** Pixels of the whole timeline before this piece. */
+    val scroll: Float,
+    /** Pixels of the strip before this piece, without the days that are left out. */
+    val travel: Float,
+    val width: Float,
+    /** Days left out here; 0 for a piece that shows a day. */
+    val skipped: Int = 0,
+    val afterGap: Boolean = false,
+    val beforeGap: Boolean = false,
+)
+
+/** What [TimelineLayout] needs to know about cards, in pixels. */
+class CardSizes(
+    val width: (CalendarEntry) -> Float,
+    val lanes: Int,
+    /** Free room to the right of each card. */
+    val gap: Float,
+    /** How far a card may move away from its time before the day gets wider instead. */
+    val smallShift: Float,
+)
+
+/** How much wider than an empty day a full one may get. */
+private const val MAX_STRETCH = 12f
+private const val STRETCH_STEP = 0.25f
+
+/**
+ * Where everything is on the timeline, in pixels from midnight today. Cards
+ * never cover each other: a day with much going on is wider than an empty one,
+ * and what still doesn't fit moves a little to the right.
+ */
+class TimelineLayout(data: TimelineData, private val hourWidth: Float, sizes: CardSizes, firstHour: Float) {
+    /**
+     * Where the scale may change, in hours and in pixels: at the current time
+     * and at each midnight. The part of today that is over is never stretched.
+     */
+    private val hours = FloatArray(TIMELINE_DAYS + 2)
+    private val pixels = FloatArray(TIMELINE_DAYS + 2)
+    val items: List<TimelineItem>
+
+    init {
+        for (day in 1..TIMELINE_DAYS) hours[day + 1] = data.startOf(data.today.plus(day, DateTimeUnit.DAY))
+        hours[1] = data.hour(data.now).coerceIn(0.01f, hours[2] - 0.01f)
+        val spans = data.entries.map { it to data.span(it) }.sortedBy { (_, span) -> span.start }
+        // What has begun already is shown at the start.
+        fun anchor(span: ClosedFloatingPointRange<Float>) = maxOf(span.start, firstHour)
+        val byStretch = spans.groupBy { (_, span) -> indexIn(hours, anchor(span)) }
+        val placed = mutableListOf<TimelineItem>()
+        var free = FloatArray(sizes.lanes) { Float.NEGATIVE_INFINITY }
+        for (i in 0 until hours.lastIndex) {
+            val entries = byStretch[i]
+            var width = (hours[i + 1] - hours[i]) * hourWidth
+            if (entries != null) {
+                val steps = if (i == 0) 0 else ((MAX_STRETCH - 1) / STRETCH_STEP).toInt()
+                val tries = List(steps + 1) { step ->
+                    val stretch = 1 + step * STRETCH_STEP
+                    place(entries, i, hourWidth * stretch, free, sizes, ::anchor) to stretch
+                }
+                // No card may move into the next day, unless there are too many for any width.
+                val fitting = tries.filter { (cards, stretch) -> cards.lastLeft - pixels[i] <= width * stretch }.ifEmpty { tries.takeLast(1) }
+                val best = fitting.firstOrNull { (cards, _) -> cards.shift <= sizes.smallShift }
+                    // Moving cards a lot is worse than making the day a bit wider.
+                    ?: fitting.minBy { (cards, stretch) -> cards.shift + (stretch - 1) * width * 0.15f }
+                placed += best.first.items
+                free = best.first.free
+                width *= best.second
+            }
+            pixels[i + 1] = pixels[i] + width
         }
+        items = placed
+    }
+
+    private class Placed(val items: List<TimelineItem>, val free: FloatArray, val shift: Float, val lastLeft: Float)
+
+    private fun place(
+        entries: List<Pair<CalendarEntry, ClosedFloatingPointRange<Float>>>,
+        index: Int,
+        hourWidth: Float,
+        before: FloatArray,
+        sizes: CardSizes,
+        anchor: (ClosedFloatingPointRange<Float>) -> Float,
+    ): Placed {
+        val free = before.copyOf()
+        var shift = 0f
+        var last = 0f
+        val items = entries.map { (entry, span) ->
+            val wanted = pixels[index] + (anchor(span) - hours[index]) * hourWidth
+            // The lowest of the lanes where it can be closest to its time.
+            val lane = free.indices.minByOrNull { maxOf(free[it], wanted) }
+            val left = if (lane == null) wanted else maxOf(free[lane], wanted)
+            if (lane != null) free[lane] = left + sizes.width(entry) + sizes.gap
+            shift = maxOf(shift, left - wanted)
+            last = maxOf(last, left)
+            TimelineItem(entry, span.start, span.endInclusive, entry.startTime == null, lane, left)
+        }
+        return Placed(items, free, shift, last)
+    }
+
+    private fun indexIn(edges: FloatArray, value: Float): Int {
+        val found = edges.binarySearch(value)
+        return (if (found >= 0) found else -found - 2).coerceIn(0, edges.lastIndex - 1)
+    }
+
+    /** Hours before today are as wide as in an empty day. */
+    fun x(hour: Float): Float {
+        if (hour < 0) return hour * hourWidth
+        val i = indexIn(hours, hour)
+        return pixels[i] + (hour - hours[i]) * (pixels[i + 1] - pixels[i]) / (hours[i + 1] - hours[i])
+    }
+
+    fun hour(x: Float): Float {
+        if (x < 0) return x / hourWidth
+        val i = indexIn(pixels, x)
+        return hours[i] + (x - pixels[i]) * (hours[i + 1] - hours[i]) / (pixels[i + 1] - pixels[i])
+    }
+
+    val width: Float get() = pixels.last()
 }

@@ -39,10 +39,8 @@ fun timelineBitmap(
     contentTop: Dp,
     day: Int,
 ): Bitmap {
-    val metrics = context.resources.displayMetrics
-    val density = Density(minOf(metrics.density, MAX_SCALE), context.resources.configuration.fontScale.coerceAtMost(MAX_FONT_SCALE))
-    val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 64)
-    val painter = TimelinePainter(context, data, theme, style.fitting(size.height, contentTop), density, measurer, Figtree, EntryText(context))
+    val density = pictureDensity(context, MAX_SCALE)
+    val painter = painter(context, data, theme, style.fitting(size.height, contentTop), density)
     return with(density) {
         val pixels = Size(size.width.toPx(), size.height.toPx())
         val bitmap = Bitmap.createBitmap(pixels.width.toInt(), pixels.height.toInt(), Bitmap.Config.ARGB_8888)
@@ -52,4 +50,14 @@ fun timelineBitmap(
         }
         bitmap
     }
+}
+
+internal fun pictureDensity(context: Context, maxScale: Float) = Density(
+    minOf(context.resources.displayMetrics.density, maxScale),
+    context.resources.configuration.fontScale.coerceAtMost(MAX_FONT_SCALE),
+)
+
+internal fun painter(context: Context, data: TimelineData, theme: SkyTheme, style: TimelineStyle, density: Density): TimelinePainter {
+    val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 64)
+    return TimelinePainter(context, data, theme, style, density, measurer, Figtree, EntryText(context))
 }

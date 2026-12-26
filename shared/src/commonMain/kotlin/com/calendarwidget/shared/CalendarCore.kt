@@ -1,6 +1,7 @@
 package com.calendarwidget.shared
 
 import com.calendarwidget.shared.calendar.DeviceCalendars
+import com.calendarwidget.shared.calendar.NewEvent
 import com.calendarwidget.shared.calendar.buildUpcoming
 import com.calendarwidget.shared.data.LocalStore
 import com.calendarwidget.shared.model.Birthday
@@ -52,6 +53,11 @@ class CalendarCore(
             if (calendars.isEmpty()) emptyList()
             else device.events(calendars.mapTo(mutableSetOf()) { it.key }, now - 1.days, now + HORIZON)
         return buildUpcoming(now, TimeZone.currentSystemDefault(), calendars, events, local.birthdays, local.shared)
+    }
+
+    suspend fun addEvent(event: NewEvent) {
+        device.addEvent(event)
+        store.update { it.copy(lastCalendarKey = event.calendarKey) }
     }
 
     /** Id of the signed-in user, or null. Waits until a saved session has been loaded. */

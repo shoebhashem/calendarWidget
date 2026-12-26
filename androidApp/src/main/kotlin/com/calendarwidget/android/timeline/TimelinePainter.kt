@@ -10,6 +10,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,7 @@ import com.calendarwidget.shared.sky.WeatherKind
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.PI
@@ -68,6 +70,8 @@ data class TimelineStyle(
     val lanes: Int = 3,
     /** Room between the ground and the lowest card, where sunrise and sunset are written. */
     val cardGap: Dp = 28.dp,
+    /** Whether the drawing is renewed every minute, so minutes left can be shown. */
+    val live: Boolean = true,
 ) {
     /** Only as many rows of cards as fit; the day's name then says how many more events there are. */
     fun fitting(height: Dp, contentTop: Dp): TimelineStyle {
@@ -76,22 +80,43 @@ data class TimelineStyle(
     }
 
     companion object {
-        val App = TimelineStyle(hourWidth = 16.dp, landHeight = 104.dp)
-        val Widget = TimelineStyle(hourWidth = 14.dp, landHeight = 80.dp, lanes = 2, cardGap = 25.dp)
-        val LowWidget = TimelineStyle(hourWidth = 14.dp, landHeight = 46.dp, compact = true, lanes = 1, cardGap = 10.dp)
+        val App = TimelineStyle(hourWidth = 16.dp, landHeight = 104.dp, lanes = 2)
+        val Widget = TimelineStyle(hourWidth = 14.dp, landHeight = 80.dp, lanes = 2, cardGap = 24.dp, live = false)
+        val LowWidget = TimelineStyle(hourWidth = 14.dp, landHeight = 46.dp, compact = true, lanes = 1, cardGap = 10.dp, live = false)
+
+        /** A day takes less room where the timeline can be swiped through. */
+        fun strip(style: TimelineStyle) = style.copy(hourWidth = 11.dp)
     }
 }
 
 private val CARD_HEIGHT = 44.dp
 /** A card and the space above it. */
 private val LANE_HEIGHT = 50.dp
-private val CARD_MAX_WIDTH = 200.dp
+private val CARD_MAX_WIDTH = 216.dp
+
+/** The coloured start of a card, with the time left. */
+private val COUNTDOWN_MIN_WIDTH = 46.dp
 
 private val CardColor = Color(0xFFFDFDFF)
 private val CardText = Color(0xFF17181F)
 private val CardMuted = Color(0xFF5A5C68)
 private val OnSky = Color.White
 private val Rain = Color(0xFF8EC9FF)
+
+private val CARD_ICON = 15.dp
+
+/** Days at the start of the strip that are shown even when nothing happens on them. */
+private const val NEAR_DAYS = 3
+
+/** Each day of the strip is a picture, so their number is limited. The list has the dates after them. */
+private const val MAX_STRIP_DAYS = 16
+
+/** Hours before the current time that are still on the strip. */
+private const val HOURS_BEFORE = 2.5f
+
+private val GAP_WIDTH = 78.dp
+
+private val NAME_DISTANCE = 290.dp
 
 /** Hours of dawn and dusk that are blended on either side. */
 private const val DAWN_SPREAD = 2.4f
@@ -117,22 +142,103 @@ class TimelinePainter(
     private val hourPx = with(density) { style.hourWidth.toPx() }
     private val icons = HashMap<Int, Drawable>()
 
-    private class CardLabels(val title: TextLayoutResult, val detail: TextLayoutResult, val width: Float)
+    private class CardLabels(
+        val left: TextLayoutResult,
+        val unit: TextLayoutResult?,
+        /** Width of the coloured part. */
+        val leftWidth: Float,
+        val title: TextLayoutResult,
+        val detail: TextLayoutResult,
+        val width: Float,
+    )
 
     private val labels: Map<String, CardLabels> = data.entries.associate { it.id to measureCard(it) }
-    val items: List<TimelineItem> =
-        placeItems(data, style.lanes) { ((labels.getValue(it.id).width + 6 * density.density) / hourPx) }
+    private val layout = with(density) {
+        val sizes = CardSizes({ labels.getValue(it.id).width }, style.lanes, gap = 8.dp.toPx(), smallShift = 20.dp.toPx())
+        TimelineLayout(data, hourPx, sizes, firstHour = data.hour(data.now) - HOURS_BEFORE)
+    }
+    val items: List<TimelineItem> get() = layout.items
 
     /** Width of the whole timeline, starting at midnight today. */
-    val totalWidth: Float = TIMELINE_DAYS * 24 * hourPx
+    val totalWidth: Float = layout.width
 
-    fun position(at: Instant): Float = data.hour(at) * hourPx
+    fun position(at: Instant): Float = layout.x(data.hour(at))
 
-    fun position(entry: CalendarEntry): Float = data.span(entry).start * hourPx
+    fun position(entry: CalendarEntry): Float = layout.x(data.span(entry).start)
 
-    fun dayAt(position: Float): LocalDate = data.day(position / hourPx)
+    fun dayAt(position: Float): LocalDate = data.day(layout.hour(position))
 
-    fun startOf(day: LocalDate): Float = data.startOf(day) * hourPx
+    fun startOf(day: LocalDate): Float = layout.x(data.startOf(day))
+
+    /** The next days, and every later day on which something starts, with a short step over the days in between. */
+    fun strip(): List<StripPart> {
+        val gapWidth = with(density) { GAP_WIDTH.toPx() }
+        val days = items.map { maxOf(data.day(it.start), data.today) }.toSortedSet()
+        for (i in 0 until NEAR_DAYS) days.add(data.today.plus(i, DateTimeUnit.DAY))
+        val parts = mutableListOf<StripPart>()
+        var travel = 0f
+        val shown = days.take(MAX_STRIP_DAYS)
+        shown.forEachIndexed { index, day ->
+            val end = data.startOf(day.plus(1, DateTimeUnit.DAY))
+            val next = shown.getOrNull(index + 1)
+            val skipped = next?.let { day.daysUntil(it) - 1 } ?: 0
+            val alone = next == null || skipped > 0
+            // Late in the evening it starts earlier, to leave room for the day's name.
+            val from = if (index == 0) minOf(data.hour(data.now) - HOURS_BEFORE, end - 9) else data.startOf(day)
+            // Cards of the evening may reach past midnight.
+            val lastCard = items.filter { it.lane != null && it.left >= layout.x(from) && it.left < layout.x(end) }
+                .maxOfOrNull { it.left + labels.getValue(it.entry.id).width + 8 * density.density }
+            val until = if (!alone || lastCard == null) end else maxOf(end, layout.hour(lastCard))
+            val afterGap = parts.lastOrNull()?.skipped?.let { it > 0 } == true
+            val scroll = layout.x(from)
+            val part = StripPart(from, until, end, scroll, travel, layout.x(until) - scroll, afterGap = afterGap, beforeGap = alone)
+            parts += part
+            travel += part.width
+            if (next != null && skipped > 0) {
+                parts += StripPart(until, data.startOf(next), end, layout.x(until), travel, gapWidth, skipped = skipped)
+                travel += gapWidth
+            }
+        }
+        return parts
+    }
+
+    /** Draws one piece of the strip. Neighbouring pieces fit together. */
+    fun DrawScope.paintPart(part: StripPart, contentTop: Float) {
+        if (part.skipped == 0) {
+            paint(View(part.scroll, contentTop, size.height - style.landHeight.toPx(), size, part))
+            return
+        }
+        val view = View(0f, contentTop, size.height - style.landHeight.toPx(), size, part)
+        sky(view)
+        val random = Random(part.skipped * 7919 + part.from.toInt())
+        repeat(26) {
+            val at = Offset(random.nextFloat() * size.width, random.nextFloat() * (view.ground - 30.dp.toPx()))
+            drawCircle(OnSky.copy(alpha = 0.25f + 0.5f * random.nextFloat()), (0.5f + random.nextFloat()).dp.toPx(), at)
+        }
+        ground(view)
+        val track = trackY(view)
+        items.filter { it.start < part.from && it.end > part.dayEnd + 1 }.forEach { item ->
+            val share = ((item.end - part.dayEnd) / (part.to - part.dayEnd)).coerceIn(0f, 1f)
+            drawRect(barColor(item), Offset(0f, track - 2.5.dp.toPx()), Size(size.width * share, 5.dp.toPx()))
+        }
+        val step = 9.dp.toPx()
+        var x = step / 2 + (size.width % step) / 2
+        while (x < size.width) {
+            drawCircle(OnSky.copy(alpha = 0.55f), 1.5.dp.toPx(), Offset(x, track))
+            x += step
+        }
+        val ahead = part.skipped + 1
+        val days = measure(context.resources.getQuantityString(R.plurals.days_left, ahead, ahead), label(14.sp, OnSky, FontWeight.Bold))
+        val later = measure(context.getString(R.string.timeline_later), label(12.sp, OnSky.copy(alpha = 0.8f)))
+        val top = view.ground + 8.dp.toPx() + (style.landHeight.toPx() - 8.dp.toPx() - days.size.height - later.size.height) / 2
+        drawText(days, topLeft = Offset((size.width - days.size.width) / 2, top))
+        drawText(later, topLeft = Offset((size.width - later.size.width) / 2, top + days.size.height))
+    }
+
+    /** The cards on one piece of the strip, to make them react to taps. */
+    fun cards(part: StripPart, size: Size, contentTop: Float): List<Pair<CalendarEntry, Rect>> =
+        if (part.skipped > 0) emptyList()
+        else items.mapNotNull { item -> cardRect(item, part.scroll, size, contentTop)?.let { item.entry to it } }
 
     /** The entry whose card is under a tap. */
     fun entryAt(tap: Offset, scroll: Float, size: Size, contentTop: Float): CalendarEntry? =
@@ -143,27 +249,54 @@ class TimelinePainter(
      * Clouds and cards stay below [contentTop], which is left for text on top.
      */
     fun DrawScope.paint(scroll: Float, contentTop: Float) {
-        val view = View(scroll, contentTop, size.height - style.landHeight.toPx(), size)
+        paint(View(scroll, contentTop, size.height - style.landHeight.toPx(), size, part = null))
+    }
+
+    private fun DrawScope.paint(view: View) {
         sky(view)
         stars(view)
         // A low widget has no sky left below its text.
         val roomy = view.ground - view.top > 40.dp.toPx()
         if (roomy) moons(view)
-        hills(view, base = view.ground - 14.dp.toPx(), swing = 11.dp.toPx(), wave = 210.dp.toPx(), speed = 0.45f, land = false)
+        farHills(view)
         if (roomy) clouds(view)
-        hills(view, base = view.ground, swing = 4.dp.toPx(), wave = 260.dp.toPx(), speed = 1f, land = true)
+        land(view)
         days(view)
-        events(view)
         nowLine(view)
+        events(view)
         sunMarkers(view)
         nowDot(view)
     }
 
-    private inner class View(val scroll: Float, val top: Float, val ground: Float, val size: Size) {
-        val firstHour = scroll / hourPx
-        val lastHour = (scroll + size.width) / hourPx
-        fun x(hour: Float) = hour * hourPx - scroll
-        fun hour(x: Float) = (x + scroll) / hourPx
+    private fun DrawScope.ground(view: View) {
+        farHills(view)
+        land(view)
+    }
+
+    private fun DrawScope.farHills(view: View) =
+        // Pieces of a strip only fit together when everything moves at the same speed.
+        hills(view, view.ground - 14.dp.toPx(), 11.dp.toPx(), 210.dp.toPx(), if (view.part == null) 0.45f else 1f, land = false)
+
+    private fun DrawScope.land(view: View) =
+        hills(view, view.ground, 4.dp.toPx(), 260.dp.toPx(), 1f, land = true)
+
+    private inner class View(val scroll: Float, val top: Float, val ground: Float, val size: Size, val part: StripPart?) {
+        /** Pixels drawn before the left edge. */
+        val travel = part?.travel ?: scroll
+
+        /** Whether something this wide would be cut off next to skipped days. */
+        fun cut(center: Float, halfWidth: Float) = part != null &&
+            (part.afterGap && center < halfWidth || part.beforeGap && center > size.width - halfWidth)
+
+        val firstHour = layout.hour(scroll)
+        val lastHour = layout.hour(scroll + size.width)
+        fun x(hour: Float) = layout.x(hour) - scroll
+        fun hour(x: Float) = when {
+            part == null || part.skipped == 0 -> layout.hour(x + scroll)
+            // Skipped days stay in the night around them.
+            x < size.width / 2 -> part.from
+            else -> part.to
+        }
     }
 
     // Sky
@@ -172,9 +305,8 @@ class TimelinePainter(
         val steps = (size.width / 20.dp.toPx()).toInt().coerceAtLeast(8)
         val tops = IntArray(steps + 1)
         val horizons = IntArray(steps + 1)
-        val hourStep = (view.lastHour - view.firstHour) / steps
         for (i in 0..steps) {
-            val hour = view.firstHour + i * hourStep
+            val hour = view.hour(size.width * i / steps)
             val colors = softSky(hour)
             val gray = cloudiness(hour)
             tops[i] = lerp(colors.top, lerp(colors.top, theme.overcast, 0.5f), gray).toArgb()
@@ -191,12 +323,20 @@ class TimelinePainter(
 
     /** Averaged over some hours around it. In winter, dawn is over so soon that it would look like a stripe. */
     private fun softSky(hour: Float): SkyColors {
-        var sum = theme.at(data.altitude(hour - DAWN_SPREAD))
-        for (i in 1..6) {
-            val next = theme.at(data.altitude(hour + DAWN_SPREAD * (i / 3f - 1)))
-            sum = sum.mix(next, 1f / (i + 1))
+        val skies = List(7) { theme.at(data.altitude(hour + DAWN_SPREAD * (it / 3f - 1))) }
+        fun mean(color: (SkyColors) -> Color): Color {
+            var red = 0f
+            var green = 0f
+            var blue = 0f
+            for (sky in skies) {
+                val part = color(sky)
+                red += part.red
+                green += part.green
+                blue += part.blue
+            }
+            return Color(red / skies.size, green / skies.size, blue / skies.size)
         }
-        return sum
+        return SkyColors(mean { it.top }, mean { it.horizon }, mean { it.farHills }, mean { it.land })
     }
 
     /** 0 for a clear sky, 1 for a grey one, without jumps between hours. */
@@ -228,7 +368,7 @@ class TimelinePainter(
     private fun DrawScope.moons(view: View) {
         forEachDay(view, margin = 4f) { _, start, end ->
             val midnight = highest(start, end) + 12
-            if (data.altitude(midnight) < -4) {
+            if (data.altitude(midnight) < -4 && !view.cut(view.x(midnight), 36.dp.toPx())) {
                 val height = view.top + (view.ground - view.top) * 0.24f
                 moon(Offset(view.x(midnight), height), data.instant(midnight), 1 - 0.6f * cloudiness(midnight), midnight)
             }
@@ -274,7 +414,7 @@ class TimelinePainter(
         var x = 0f
         val step = 6.dp.toPx()
         while (x <= size.width + step) {
-            val at = ((x + view.scroll * speed) / wave * 2 * PI)
+            val at = ((x + view.travel * speed) / wave * 2 * PI)
             val height = sin(at) + 0.5 * sin(at * 2.3 + 1) + 0.25 * sin(at * 5.1 + 2)
             outline.lineTo(x, base - swing * (height.toFloat() + 0.4f))
             x += step
@@ -309,6 +449,7 @@ class TimelinePainter(
                 view.x(hour + (random.nextFloat() - 0.5f) * block * 0.7f),
                 view.top + width * CLOUD_RISE + (space * 0.5f - width * CLOUD_RISE).coerceAtLeast(0f) * random.nextFloat(),
             )
+            if (view.cut(center.x, width * 0.6f)) continue
             if (kind == WeatherKind.RAIN || kind == WeatherKind.THUNDER || kind == WeatherKind.SNOW) {
                 falling(center, width, view.ground - 20.dp.toPx(), kind == WeatherKind.SNOW, random)
             }
@@ -416,6 +557,8 @@ class TimelinePainter(
         val hourStyle = label(11.sp, OnSky.copy(alpha = 0.72f))
         val dayStyle = label(if (style.compact) 11.sp else 14.sp, OnSky, FontWeight.Bold)
         forEachDay(view, margin = 0f) { day, start, end ->
+            // The rest of a card may reach into a day that isn't shown.
+            if (view.part?.beforeGap == true && start >= view.part.dayEnd) return@forEachDay
             val left = view.x(start)
             val right = view.x(end)
             if (start > 0) {
@@ -433,13 +576,19 @@ class TimelinePainter(
             // Fades in at the right edge instead of being cut off.
             val cut = (nameX + name.size.width + 4.dp.toPx() - size.width) / (name.size.width * 0.4f)
             if (cut < 1) drawText(name, topLeft = Offset(nameX, nameY), alpha = 1 - cut.coerceAtLeast(0f))
+            // In the app the name stays in view by itself. Pictures can't do that, so a wide day repeats it.
+            var again = nameX + NAME_DISTANCE.toPx()
+            while (view.part != null && again + name.size.width * 2 < right) {
+                drawText(name, topLeft = Offset(again, nameY))
+                again += NAME_DISTANCE.toPx()
+            }
 
             var hour = start
             while (hour < end - 0.5f) {
                 val time = data.instant(hour).toLocalDateTime(data.zone).time
-                if (time.minute == 0 && time.hour % 3 == 0) {
+                if (time.minute == 0 && time.hour % hourStep(hour) == 0) {
                     val center = view.x(hour + if (style.compact) 1.5f else 0f)
-                    if (center > -hourPx * 3 && center < size.width + hourPx * 3) {
+                    if (!view.cut(view.x(hour), 8.dp.toPx()) && center > -hourPx * 3 && center < size.width + hourPx * 3) {
                         val label = measure(text.hour(time), hourStyle)
                         val at = view.x(hour) - label.size.width / 2
                         when {
@@ -453,6 +602,12 @@ class TimelinePainter(
                 hour += 1
             }
         }
+    }
+
+    /** Hours between two times and forecasts: as close as there is room for. */
+    private fun hourStep(hour: Float): Int {
+        val width = (layout.x(hour + 0.5f) - layout.x(hour)) * 2 / density.density
+        return listOf(1, 3).firstOrNull { it * width >= 40 } ?: 6
     }
 
     /** The ground's rows are laid out for the app's height and move closer in the widget. */
@@ -479,7 +634,7 @@ class TimelinePainter(
 
     private fun DrawScope.sunMarkers(view: View) {
         if (style.compact) return
-        forEachDay(view, margin = 3f) { day, _, _ ->
+        forEachDay(view, margin = 4f) { day, _, _ ->
             val sun = data.sun(day)
             sun?.sunrise?.let { sunMarker(view, it, rising = true) }
             sun?.sunset?.let { sunMarker(view, it, rising = false) }
@@ -528,22 +683,26 @@ class TimelinePainter(
     private fun DrawScope.trackY(view: View) = view.ground + 3.dp.toPx()
 
     private fun DrawScope.events(view: View) {
-        val margin = CARD_MAX_WIDTH.toPx() / hourPx
-        val shown = items.filter { it.end >= view.firstHour - margin && it.start <= view.lastHour + 1 }
+        val shown = items.filter { it.end >= view.firstHour && it.start <= view.lastHour }
         val track = trackY(view)
         shown.forEach { item ->
-            val color = lerp(theme.color(item.entry), Color.White, 0.35f)
+            val color = barColor(item)
             val from = view.x(item.start)
             val to = maxOf(view.x(item.end), from + 5.dp.toPx())
             drawRoundRect(color, Offset(from, track - 2.5.dp.toPx()), Size(to - from, 5.dp.toPx()), CornerRadius(3.dp.toPx()))
         }
-        val cards = shown.mapNotNull { item -> cardRect(item, view.scroll, view.size, view.top)?.let { item to it } }
-        cards.filter { !it.first.allDay }.forEach { (item, rect) ->
+        val cards = items.mapNotNull { item -> cardRect(item, view.scroll, view.size, view.top)?.let { item to it } }
+        cards.filter { !it.first.allDay && it.first.start >= 0 }.forEach { (item, rect) ->
+            // A card that had to move aside tells its time in words only; long lines would cross other cards' lines.
             val x = view.x(item.start) + 1.dp.toPx()
-            drawLine(CardColor.copy(alpha = cardAlpha(rect, view.top)), Offset(x, rect.bottom - 12.dp.toPx()), Offset(x, track), 2.dp.toPx())
+            if (rect.left < x) {
+                drawLine(CardColor.copy(alpha = cardAlpha(rect, view.top)), Offset(x, rect.bottom - 12.dp.toPx()), Offset(x, track), 2.dp.toPx())
+            }
         }
         cards.forEach { (item, rect) -> card(item, rect, cardAlpha(rect, view.top)) }
     }
+
+    private fun barColor(item: TimelineItem) = lerp(theme.color(item.entry), Color.White, 0.35f)
 
     /** Cards fade out where a shrinking timeline has no room for them. */
     private fun cardAlpha(card: Rect, top: Float): Float = (1 - (top - card.top) / (20 * density.density)).coerceIn(0f, 1f)
@@ -551,15 +710,9 @@ class TimelinePainter(
     private fun cardRect(item: TimelineItem, scroll: Float, size: Size, contentTop: Float): Rect? = with(density) {
         val lane = item.lane ?: return null
         val width = labels.getValue(item.entry.id).width
-        val start = item.start * hourPx - scroll
         val bottom = size.height - style.landHeight.toPx() - style.cardGap.toPx() - lane * LANE_HEIGHT.toPx()
         val top = bottom - CARD_HEIGHT.toPx()
-        val left = if (item.allDay) {
-            val edge = 6.dp.toPx()
-            maxOf(start + edge, minOf(maxOf(start + edge, 14.dp.toPx()), item.end * hourPx - scroll - width - edge))
-        } else {
-            start
-        }
+        val left = item.left - scroll
         Rect(left, top, left + width, bottom).takeIf { cardAlpha(it, contentTop) > 0f && it.right > 0 && left < size.width }
     }
 
@@ -567,27 +720,43 @@ class TimelinePainter(
         val corner = CornerRadius(13.dp.toPx())
         drawRoundRect(Color.Black.copy(alpha = 0.16f * alpha), rect.topLeft + Offset(0f, 2.dp.toPx()), rect.size, corner)
         drawRoundRect(CardColor.copy(alpha = alpha), rect.topLeft, rect.size, corner)
-        val pad = 5.dp.toPx()
-        val tile = rect.height - 2 * pad
-        val color = theme.color(item.entry)
-        drawRoundRect(color.copy(alpha = alpha), rect.topLeft + Offset(pad, pad), Size(tile, tile), CornerRadius(9.dp.toPx()))
-        icon(entryIcon(item.entry), Rect(rect.topLeft + Offset(pad, pad), Size(tile, tile)).deflate(tile * 0.21f), Color.White, alpha)
         val labels = labels.getValue(item.entry.id)
-        val x = rect.left + tile + pad + 8.dp.toPx()
-        val height = labels.title.size.height + labels.detail.size.height
-        val y = rect.top + (rect.height - height) / 2
-        drawText(labels.title, topLeft = Offset(x, y), alpha = alpha)
+        val color = theme.color(item.entry)
+        val block = Path().apply {
+            addRoundRect(RoundRect(Rect(rect.topLeft, Size(labels.leftWidth, rect.height)), topLeft = corner, bottomLeft = corner))
+        }
+        drawPath(block, color.copy(alpha = alpha))
+        val unitHeight = labels.unit?.size?.height ?: 0
+        // The lines of the number and its unit overlap a little, to sit close together.
+        val tuck = if (labels.unit == null) 0f else 3.dp.toPx()
+        var y = rect.top + (rect.height - labels.left.size.height - unitHeight + tuck) / 2
+        drawText(labels.left, topLeft = Offset(rect.left + (labels.leftWidth - labels.left.size.width) / 2, y), alpha = alpha)
+        labels.unit?.let {
+            y += labels.left.size.height - tuck
+            drawText(it, topLeft = Offset(rect.left + (labels.leftWidth - it.size.width) / 2, y), alpha = alpha)
+        }
+        val x = rect.left + labels.leftWidth + 9.dp.toPx()
+        val icon = CARD_ICON.toPx()
+        y = rect.top + (rect.height - labels.title.size.height - labels.detail.size.height) / 2
+        icon(entryIcon(item.entry), Rect(Offset(x, y + (labels.title.size.height - icon) / 2), Size(icon, icon)), color, alpha)
+        drawText(labels.title, topLeft = Offset(x + icon + 4.dp.toPx(), y), alpha = alpha)
         drawText(labels.detail, topLeft = Offset(x, y + labels.title.size.height), alpha = alpha)
     }
 
     private fun measureCard(entry: CalendarEntry): CardLabels = with(density) {
-        val around = CARD_HEIGHT.toPx() + 14.dp.toPx()
-        val room = Constraints(maxWidth = (CARD_MAX_WIDTH.toPx() - around).toInt())
-        fun line(value: String, style: TextStyle) =
-            measurer.measure(value, style, TextOverflow.Ellipsis, maxLines = 1, constraints = room, density = this@TimelinePainter.density)
-        val title = line(text.title(entry), label(13.sp, CardText, FontWeight.Bold))
-        val detail = line(text.whenText(entry) ?: text.source(entry), label(11.sp, CardMuted, FontWeight.Medium))
-        CardLabels(title, detail, around + maxOf(title.size.width, detail.size.width))
+        val parts = text.timeLeft(entry, data.now, data.zone, style.live)
+        val left = measure(parts.value, label(if (parts.unit == null) 14.sp else 19.sp, Color.White, FontWeight.ExtraBold))
+        val unit = parts.unit?.let { measure(it, label(11.sp, Color.White, FontWeight.Bold)) }
+        val leftWidth = maxOf(COUNTDOWN_MIN_WIDTH.toPx(), maxOf(left.size.width, unit?.size?.width ?: 0) + 14.dp.toPx())
+        val around = leftWidth + 19.dp.toPx()
+        val icon = CARD_ICON.toPx() + 4.dp.toPx()
+        fun line(value: String, style: TextStyle, taken: Float) = measurer.measure(
+            value, style, TextOverflow.Ellipsis, maxLines = 1,
+            constraints = Constraints(maxWidth = (CARD_MAX_WIDTH.toPx() - around - taken).toInt()), density = this@TimelinePainter.density,
+        )
+        val title = line(text.title(entry), label(14.sp, CardText, FontWeight.Bold), icon)
+        val detail = line(text.whenText(entry) ?: text.source(entry), label(11.sp, CardMuted, FontWeight.Medium), 0f)
+        CardLabels(left, unit, leftWidth, title, detail, around + maxOf(title.size.width + icon, detail.size.width.toFloat()))
     }
 
     private fun DrawScope.icon(@DrawableRes id: Int, bounds: Rect, color: Color, alpha: Float) {
@@ -624,7 +793,7 @@ private fun cloudShape(center: Offset, width: Float): Path {
     fun at(x: Float, y: Float) = center + Offset(x * width, y * width)
     val base = Path().apply {
         val topLeft = at(-0.5f, -0.06f)
-        addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(topLeft, Size(width, width * 0.28f)), CornerRadius(width * 0.14f)))
+        addRoundRect(RoundRect(Rect(topLeft, Size(width, width * 0.28f)), CornerRadius(width * 0.14f)))
     }
     val left = Path().apply { addOval(Rect(at(-0.17f, -0.05f), width * 0.19f)) }
     val right = Path().apply { addOval(Rect(at(0.13f, -0.09f), width * 0.25f)) }

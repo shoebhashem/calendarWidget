@@ -34,6 +34,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Opens over the home screen from the widget, without the rest of the app. -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/quick_add_title"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/QuickAddTheme"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <receiver
             android:name=".widget.UpcomingWidgetReceiver"
             android:exported="true"

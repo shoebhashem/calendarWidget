@@ -11,6 +11,7 @@ import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.widget.UpcomingWidget
 import com.calendarwidget.shared.calendar.NewEvent
 import com.calendarwidget.shared.calendar.PhoneCalendar
+import com.calendarwidget.shared.calendar.QuickAdd
 import com.calendarwidget.shared.calendar.nextChange
 import com.calendarwidget.shared.data.LocalData
 import com.calendarwidget.shared.model.Birthday
@@ -46,6 +47,8 @@ data class UpcomingState(
     val calendarAccess: Boolean = true,
     val filter: EntryFilter = EntryFilter.ALL,
     val selectedId: String? = null,
+    /** Set when the full form should open with this. */
+    val form: QuickAdd? = null,
     val calendars: List<PhoneCalendar> = emptyList(),
     val local: LocalData = LocalData(),
     val locating: Boolean = false,
@@ -56,7 +59,7 @@ data class UpcomingState(
     val theme: SkyTheme get() = SkyTheme.named(local.theme)
     val shown: List<CalendarEntry> get() = entries.orEmpty().filter(filter::matches)
     val selected: CalendarEntry? get() = entries?.firstOrNull { it.id == selectedId }
-    val writableCalendars: List<PhoneCalendar> get() = calendars.filter { it.writable && local.isEnabled(it) }
+    val writableCalendars: List<PhoneCalendar> get() = local.calendarsForNewEvents(calendars)
     fun birthday(id: String?): Birthday? = local.birthdays.firstOrNull { it.id == id }
 }
 
@@ -99,6 +102,17 @@ class UpcomingViewModel(app: Application) : AndroidViewModel(app) {
     fun setFilter(filter: EntryFilter) = _state.update { it.copy(filter = filter) }
 
     fun select(id: String?) = _state.update { it.copy(selectedId = id) }
+
+    /** What the full form starts with. */
+    var draft: QuickAdd? = null
+        private set
+
+    fun openForm(text: String) {
+        draft = parseQuickAdd(text, getApplication())
+        _state.update { it.copy(form = draft) }
+    }
+
+    fun formOpened() = _state.update { it.copy(form = null) }
 
     fun setTheme(theme: SkyTheme) {
         viewModelScope.launch { core.setTheme(theme.name) }
@@ -146,7 +160,7 @@ class UpcomingViewModel(app: Application) : AndroidViewModel(app) {
     fun addEvent(event: NewEvent, onResult: (saved: Boolean) -> Unit) {
         viewModelScope.launch {
             val saved = try {
-                core.device.addEvent(event)
+                core.addEvent(event)
                 true
             } catch (e: CancellationException) {
                 throw e

@@ -92,7 +92,7 @@
     <string name="error_network">Det gick inte att nå servern. Kontrollera anslutningen och försök igen.</string>
     <string name="retry">Försök igen</string>
     <string name="settings_widget">Widget på hemskärmen</string>
-    <string name="settings_widget_body">Visar ditt nästa datum på en tidslinje och de följande i en lista. Pilarna flyttar tidslinjen, och den lilla pilen vid listan öppnar och stänger den.</string>
+    <string name="settings_widget_body">Visar ditt nästa datum på en tidslinje och de följande i en lista. Svep tidslinjen i sidled, eller använd pilarna, för att se vad som kommer senare. Tryck på + för att lägga till något.</string>
     <string name="settings_add_widget">Lägg till på hemskärmen</string>
     <string name="settings_widget_manual">Håll fingret på hemskärmen, välj Widgetar och leta upp Kalenderwidget.</string>
     <string name="settings_calendars">Kalendrar som visas</string>
@@ -139,8 +139,30 @@
     <string name="widget_show_list">Visa listan</string>
     <string name="widget_hide_list">Dölj listan</string>
     <string name="widget_list_title">På gång</string>
+    <string name="timeline_later">senare</string>
+    <string name="unit_minutes">min</string>
+    <string name="quick_add_title">Lägg till ett datum</string>
+    <string name="quick_add_hint">Tandläkare torsdag 14:00</string>
+    <string name="quick_add_help">Skriv vad och när. För en födelsedag: ”Annas födelsedag 12 mars”.</string>
+    <string name="quick_add_more">Fler val</string>
+    <string name="quick_add_calendar">Sparas i %1$s</string>
+    <string name="quick_add_failed">Det gick inte att spara i den här kalendern. Prova en annan.</string>
+    <string name="add_time">Lägg till tid</string>
+    <string name="pick_day">Välj dag</string>
+    <string name="next_week">Nästa vecka</string>
+    <string name="widget_add">Lägg till ett datum</string>
+    <string name="quick_add_saved">Tillagt: %1$s</string>
+    <string name="quick_add_needs_calendar">Ge åtkomst till kalendern för att spara händelser. Födelsedagar fungerar utan.</string>
     <plurals name="days_left">
         <item quantity="one">%1$d dag</item>
         <item quantity="other">%1$d dagar</item>
+    </plurals>
+    <plurals name="unit_hours">
+        <item quantity="one">timme</item>
+        <item quantity="other">timmar</item>
+    </plurals>
+    <plurals name="unit_days">
+        <item quantity="one">dag</item>
+        <item quantity="other">dagar</item>
     </plurals>
 </resources>
