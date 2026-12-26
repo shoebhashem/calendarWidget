@@ -116,15 +116,19 @@ private val NARROW = 200.dp
 private val WIDE = 300.dp
 
 /** From this height the list is open until the user closes it. */
-private val TALL = 220.dp
+private val TALL = 260.dp
 
-/** Low widgets show hours and days in one row. */
-private val LOW = 214.dp
+/** Below this height hours and days share a row, so that events keep room for two rows. */
+private val LOW = 262.dp
 
-/** How tall the sky is while the list is open, depending on how much room that leaves for the list. */
-private val SKY_ABOVE_LONG_LIST = 216.dp
-private val SKY_ABOVE_SHORT_LIST = 168.dp
-private val LONG_LIST_FROM = 380.dp
+/** The timeline is the main part, so the list gets no more than it needs to be useful. */
+private const val SKY_SHARE = 0.66f
+
+/** The bar above the list and one row. */
+private val MIN_LIST_HEIGHT = 96.dp
+
+/** With less there is no room for events. */
+private val MIN_SKY_HEIGHT = 164.dp
 
 private val BAR_HEIGHT = 40.dp
 
@@ -175,12 +179,9 @@ data class WidgetView(
 private class WidgetLayout(val size: DpSize, view: WidgetView) {
     val narrow = size.width < NARROW
     val list = !narrow && (view.list ?: (size.height >= TALL))
-    val skyHeight = when {
-        !list -> size.height
-        size.height >= LONG_LIST_FROM -> SKY_ABOVE_LONG_LIST
-        size.height >= TALL -> SKY_ABOVE_SHORT_LIST
+    val skyHeight = if (!list) size.height else {
         // Too low for both: the list takes the place of the timeline.
-        else -> 0.dp
+        minOf(size.height * SKY_SHARE, size.height - MIN_LIST_HEIGHT).takeIf { it >= MIN_SKY_HEIGHT } ?: 0.dp
     }
     val swipe = canSwipeTimeline && !narrow && skyHeight > 0.dp
     val style = if (skyHeight < LOW || narrow) TimelineStyle.LowWidget else TimelineStyle.Widget

@@ -63,6 +63,22 @@
             <FrameLayout
                 android:id="@+id/strip_card_8"
                 style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_9"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_10"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_11"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_12"
+                style="@style/StripCard" />
         </FrameLayout>
     </FrameLayout>
 </FrameLayout>
