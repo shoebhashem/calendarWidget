@@ -99,12 +99,13 @@ class QuickAddViewModel(app: Application) : AndroidViewModel(app) {
                 Log.w("QuickAdd", "Adding failed", e)
                 false
             }
-            _state.update { it.copy(saving = false, failed = !saved) }
+            // Stays "saving" once it is saved, so a second tap can't add it twice.
+            _state.update { it.copy(saving = saved, failed = !saved) }
             if (saved) {
-                UpcomingWidget.refreshAll(getApplication())
+                onSaved()
+                UpcomingWidget.refreshInBackground(getApplication())
                 // Shares the new date with connections, also when the app isn't open.
                 RefreshWorker.redrawSoon(getApplication())
-                onSaved()
             }
         }
     }

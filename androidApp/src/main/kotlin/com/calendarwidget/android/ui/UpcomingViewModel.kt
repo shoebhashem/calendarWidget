@@ -211,6 +211,6 @@ class UpcomingViewModel(app: Application) : AndroidViewModel(app) {
                 local = local,
             )
         }
-        UpcomingWidget.refreshAll(getApplication())
+        UpcomingWidget.refreshInBackground(getApplication())
     }
 }

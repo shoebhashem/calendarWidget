@@ -2,9 +2,16 @@ package com.calendarwidget.android
 
 import android.app.Application
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
+import android.os.Looper
 import android.os.Parcel
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.widget.ListView
 import android.widget.RemoteViews
 import androidx.compose.foundation.background
@@ -18,22 +25,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.GlanceId
-import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.compose
-import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.test.core.app.ApplicationProvider
 import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.timeline.CardSizes
@@ -44,17 +47,23 @@ import com.calendarwidget.android.ui.BirthdayScreen
 import com.calendarwidget.android.ui.ConnectionScreen
 import com.calendarwidget.android.ui.EventScreen
 import com.calendarwidget.android.ui.PeopleScreen
+import com.calendarwidget.android.ui.PeopleState
 import com.calendarwidget.android.ui.QuickAddSheet
 import com.calendarwidget.android.ui.QuickAddState
 import com.calendarwidget.android.ui.SettingsScreen
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingState
-import com.calendarwidget.android.ui.PeopleState
-import com.calendarwidget.android.widget.WidgetContent
+import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.android.widget.WidgetData
 import com.calendarwidget.android.widget.WidgetView
+import com.calendarwidget.android.widget.widgetViews
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.lang.reflect.Proxy
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.util.concurrent.Executor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -64,10 +73,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
 
 /** Renders every screen and widget size with sample data, to look at in build/screenshots. */
 @RunWith(RobolectricTestRunner::class)
@@ -253,38 +260,41 @@ class ScreenshotTest {
     private fun widgetData(state: UpcomingState) =
         WidgetData(state.entries.orEmpty(), state.now, state.zone, state.local.place, state.local.forecast)
 
-    /** Android hands the widget to the launcher in one message of at most 1 MB, shared with other traffic. */
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    /** Android hands the widget to the launcher in one message of at most 0.5 MB. */
     @Test
     fun fullWidgetFitsInOneMessage() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val entries = List(300) { i -> Samples.upcoming.entries!![i % 7].copy(id = "$i", title = "A rather long event title, number $i") }
-        val full = object : GlanceAppWidget() {
-            override val sizeMode = SizeMode.Exact
-            override suspend fun provideGlance(context: android.content.Context, id: GlanceId) =
-                provideContent { WidgetContent(widgetData(Samples.upcoming).copy(entries = entries), WidgetView()) }
-        }
+        val data = widgetData(Samples.upcoming).copy(entries = entries)
         // The widget sends one layout for each way the phone can be turned.
         val bytes = listOf(260, 520).sumOf { height ->
-            val views = runBlocking { full.compose(context, size = DpSize(320.dp, height.dp)) }
+            val views = runBlocking { widgetViews(context, data, WidgetView(), listOf(DpSize(320.dp, height.dp)), widgetId) }
             val parcel = Parcel.obtain()
             views.writeToParcel(parcel, 0)
-            // A phone passes pictures on in shared memory, outside the message. The test environment doesn't.
-            val sky = 320 * 2 * (if (height < 380) 160 else 208) * 2 * 4
-            (parcel.dataSize() - sky).also { parcel.recycle() }
+            // A phone passes on what is larger than 16 kB in shared memory, outside the message. The test environment doesn't.
+            val message = parcel.marshall()
+            parcel.recycle()
+            message.size - jpegSizes(message).filter { it > 16 * 1024 }.sum()
         }
         println("Widget size: $bytes bytes")
         assertTrue("$bytes bytes", bytes < 500_000)
     }
 
-    /** Before Android 13 the arrows take the place of swiping. */
+    private fun jpegSizes(bytes: ByteArray): List<Int> {
+        fun find(from: Int, vararg values: Int) =
+            (from..bytes.size - values.size).firstOrNull { at -> values.indices.all { bytes[at + it] == values[it].toByte() } }
+        return generateSequence(find(0, 0xFF, 0xD8, 0xFF)) { start -> find(start + 3, 0xFF, 0xD8, 0xFF) }
+            .map { start -> checkNotNull(find(start, 0xFF, 0xD9)) + 2 - start }.toList()
+    }
+
+    /** Before Android 12 the arrows take the place of swiping. */
     @Test
-    @Config(sdk = [32])
-    fun widgetOnAndroid12() = widget("widget-android-12", 340, 430)
+    @Config(sdk = [30])
+    fun widgetOnAndroid11() = widget("widget-android-11", 340, 430)
 
     /** Swipes the timeline to a later date, the way a finger would. */
     @Test
-    @Config(sdk = [33, 36])
+    @Config(sdk = [32, 33, 36])
     fun widgetSwiped() = swipeThrough("widget-swiped", Samples.upcoming)
 
     @Test
@@ -314,6 +324,15 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(sdk = [32, 33, 36])
+    fun cardsInTheTimelineCanBeTapped() {
+        widget("widget-tapped", 340, 430, data = widgetData(Samples.summer))
+        val card = checkNotNull(host).findViewById<ListView>(R.id.strip).getChildAt(0).findViewById<View>(R.id.strip_card_1)
+        // Android ignores what a card should open in some places of a layout, and then sets no listener.
+        assertTrue(card.hasOnClickListeners())
+    }
+
+    @Test
     fun widgetEmpty() = widget("widget-empty", 320, 260, data = widgetData(Samples.upcoming).copy(entries = emptyList()))
 
     @OptIn(ExperimentalRoborazziApi::class)
@@ -327,7 +346,6 @@ class ScreenshotTest {
     @OptIn(ExperimentalRoborazziApi::class)
     private fun capture(name: String) = captureScreenRoboImage("build/screenshots/$name.png")
 
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     private fun widget(
         name: String,
         width: Int,
@@ -336,12 +354,7 @@ class ScreenshotTest {
         data: WidgetData = widgetData(Samples.upcoming),
     ) {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val sample = object : GlanceAppWidget() {
-            override val sizeMode = SizeMode.Exact
-            override suspend fun provideGlance(context: android.content.Context, id: GlanceId) =
-                provideContent { WidgetContent(data, view) }
-        }
-        val remoteViews = runBlocking { sample.compose(context, size = DpSize(width.dp, height.dp)) }
+        val remoteViews = runBlocking { widgetViews(context, data, view, listOf(DpSize(width.dp, height.dp)), widgetId) }
         // Lists in a widget only fill in inside a real widget host.
         shownWidget = Triple(remoteViews, width, height)
         if (!hosting) {
@@ -349,12 +362,40 @@ class ScreenshotTest {
             compose.setContent { WidgetHost() }
         }
         compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
         capture(name)
     }
 
     private var shownWidget by mutableStateOf<Triple<RemoteViews, Int, Int>?>(null)
     private var hosting = false
     private var host: AppWidgetHostView? = null
+
+    private val widgetId: GlanceId
+        get() {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val info = AppWidgetProviderInfo().apply { provider = ComponentName(context, UpcomingWidgetReceiver::class.java) }
+            shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(1, info)
+            return GlanceAppWidgetManager(context).getGlanceIdBy(1)
+        }
+
+    /**
+     * Loads the widget in the background like home screens do. Android then ignores more of what a
+     * widget asks for, which stays unnoticed with the simpler [RemoteViews.apply]. Apps can't call this.
+     */
+    private fun homeScreen(context: Context, views: RemoteViews) = AppWidgetHostView(context).apply {
+        setPadding(0, 0, 0, 0)
+        val listener = Class.forName("android.widget.RemoteViews\$OnViewAppliedListener")
+        val whenApplied = Proxy.newProxyInstance(listener.classLoader, arrayOf(listener)) { _, method, arguments ->
+            when (method.name) {
+                "onViewApplied" -> addView(arguments[0] as View)
+                "onError" -> throw arguments[0] as Exception
+            }
+        }
+        RemoteViews::class.java
+            .getMethod("applyAsync", Context::class.java, ViewGroup::class.java, Executor::class.java, listener)
+            .invoke(views, context, this, Executor(Runnable::run), whenApplied)
+    }
 
     /** Stands in for a home screen. */
     @Composable
@@ -366,7 +407,7 @@ class ScreenshotTest {
         ) {
             key(views) {
                 AndroidView(
-                    factory = { AppWidgetHostView(it).apply { setPadding(0, 0, 0, 0); addView(views.apply(it, this)); host = this } },
+                    factory = { homeScreen(it, views).also { host = it } },
                     modifier = Modifier.size(width.dp, height.dp),
                 )
             }

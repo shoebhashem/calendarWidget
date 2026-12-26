@@ -92,7 +92,8 @@ data class TimelineStyle(
 private val CARD_HEIGHT = 44.dp
 /** A card and the space above it. */
 private val LANE_HEIGHT = 50.dp
-private val CARD_MAX_WIDTH = 216.dp
+/** Long titles are cut short to keep the timeline tidy; tapping the card shows all of it. */
+private val CARD_MAX_WIDTH = 188.dp
 
 /** The coloured start of a card, with the time left. */
 private val COUNTDOWN_MIN_WIDTH = 46.dp
@@ -577,11 +578,11 @@ class TimelinePainter(
             val cut = (nameX + name.size.width + 4.dp.toPx() - size.width) / (name.size.width * 0.4f)
             if (cut < 1) drawText(name, topLeft = Offset(nameX, nameY), alpha = 1 - cut.coerceAtLeast(0f))
             // In the app the name stays in view by itself. Pictures can't do that, so a wide day repeats it.
-            var again = nameX + NAME_DISTANCE.toPx()
-            while (view.part != null && again + name.size.width * 2 < right) {
-                drawText(name, topLeft = Offset(again, nameY))
-                again += NAME_DISTANCE.toPx()
+            val repeats = if (view.part == null) emptyList() else {
+                generateSequence(nameX + NAME_DISTANCE.toPx()) { it + NAME_DISTANCE.toPx() }.takeWhile { it + name.size.width * 2 < right }.toList()
             }
+            repeats.forEach { drawText(name, topLeft = Offset(it, nameY)) }
+            val names = repeats + nameX
 
             var hour = start
             while (hour < end - 0.5f) {
@@ -593,7 +594,7 @@ class TimelinePainter(
                         val at = view.x(hour) - label.size.width / 2
                         when {
                             !style.compact -> drawText(label, topLeft = Offset(at, view.ground + 54.dp.toPx() * landScale))
-                            at > nameX + name.size.width + 6.dp.toPx() || at + label.size.width < nameX - 6.dp.toPx() ->
+                            names.none { at <= it + name.size.width + 6.dp.toPx() && at + label.size.width >= it - 6.dp.toPx() } ->
                                 drawText(label, topLeft = Offset(at, nameY))
                         }
                         weatherAt(view, hour)

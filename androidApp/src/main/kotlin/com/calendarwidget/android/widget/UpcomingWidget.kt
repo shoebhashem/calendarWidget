@@ -1,14 +1,18 @@
 package com.calendarwidget.android.widget
 
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
+import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -22,6 +26,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
+import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -35,7 +40,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -45,12 +49,11 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.runComposition
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -65,6 +68,7 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -91,9 +95,17 @@ import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.sky.Forecast
 import com.calendarwidget.shared.sky.Place
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -119,11 +131,23 @@ private val BAR_HEIGHT = 40.dp
 /** Height the countdown takes on top of the sky. */
 private val HEADER_HEIGHT = 64.dp
 
-/** Android passes every row to the launcher in one message of at most 1 MB, and a row takes about 5 KB. */
-private const val MAX_ROWS = 40
+/**
+ * Android passes everything to the launcher in one message of at most 0.5 MB, with one layout for each way
+ * the phone can be turned. A row takes about 8 KB, and a date on the timeline 2 KB. The app shows the rest.
+ */
+private const val MAX_ROWS = 13
+private const val MAX_ON_TIMELINE = 26
 
 /** After this long the widget returns from a later day to now. */
 private val LOOK_AHEAD_LIFETIME = 30.minutes
+
+private val REUSE_FOR = 5.minutes
+
+/**
+ * How far an arrow moves the timeline: to the first day that isn't in view.
+ * It takes two, because a list that is shrunk counts its last visible row as hidden.
+ */
+private const val STRIP_STEP = 2
 
 data class WidgetData(
     val entries: List<CalendarEntry>,
@@ -132,6 +156,8 @@ data class WidgetData(
     val place: Place? = null,
     val forecast: Forecast? = null,
     val theme: SkyTheme = SkyTheme.DAWN,
+    /** What the clock that ticking countdowns go by showed at [now]. */
+    val realtime: Long = SystemClock.elapsedRealtime(),
 ) {
     fun shown(view: WidgetView): List<CalendarEntry> = entries.filter(view.filter::matches)
 }
@@ -156,37 +182,37 @@ private class WidgetLayout(val size: DpSize, view: WidgetView) {
         // Too low for both: the list takes the place of the timeline.
         else -> 0.dp
     }
+    val swipe = canSwipeTimeline && !narrow && skyHeight > 0.dp
     val style = if (skyHeight < LOW || narrow) TimelineStyle.LowWidget else TimelineStyle.Widget
 
     fun timeline(data: WidgetData, entries: List<CalendarEntry>) =
         TimelineData(data.now, data.zone, if (narrow) emptyList() else entries, data.place, data.forecast)
 
     fun stripKey(data: WidgetData, entries: List<CalendarEntry>) =
-        StripKey(timeline(data, entries), data.theme, style, skyHeight, HEADER_HEIGHT)
+        StripKey(timeline(data, entries.take(MAX_ON_TIMELINE)), data.theme, style, skyHeight, HEADER_HEIGHT)
 }
 
-class UpcomingWidget : GlanceAppWidget() {
+/** The widget for one moment. [size] is null where Glance itself makes a layout for each size. */
+class UpcomingWidget(private val data: WidgetData, private val view: WidgetView, private val size: DpSize?) : GlanceAppWidget() {
     // The exact size, because the timeline is a picture made to fit.
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = if (size == null) SizeMode.Exact else SizeMode.Single
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val loaded = load(context)
-        drawAhead(context, id, loaded)
-        data.value = loaded
-        provideContent {
-            // A flow, so a widget that is already on screen picks up refreshAll().
-            val current by data.collectAsState()
-            val state = currentState<Preferences>()
-            current?.let { WidgetContent(it, viewFrom(state, it.now)) }
-        }
-    }
+    override suspend fun provideGlance(context: Context, id: GlanceId) =
+        provideContent { WidgetContent(data, view, size ?: LocalSize.current) }
 
     companion object {
         val FILTER_KEY = stringPreferencesKey("filter")
         val DAY_KEY = intPreferencesKey("day")
         val DAY_SET_KEY = longPreferencesKey("day-set")
         val LIST_KEY = booleanPreferencesKey("list")
-        private val data = MutableStateFlow<WidgetData?>(null)
+
+        private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        /** Keeps an older picture from replacing a newer one. */
+        private val oneAtATime = Mutex()
+
+        /** Reused for taps, because pictures drawn for the same moment don't have to be drawn again. */
+        private var loaded: WidgetData? = null
 
         private suspend fun load(context: Context): WidgetData {
             val core = context.calendarCore
@@ -199,34 +225,86 @@ class UpcomingWidget : GlanceAppWidget() {
         }
 
         suspend fun refreshAll(context: Context) {
-            val loaded = load(context)
-            GlanceAppWidgetManager(context).getGlanceIds(UpcomingWidget::class.java).forEach { drawAhead(context, it, loaded) }
-            data.value = loaded
-            UpcomingWidget().updateAll(context)
+            val widgets = ComponentName(context, UpcomingWidgetReceiver::class.java)
+            refresh(context, AppWidgetManager.getInstance(context).getAppWidgetIds(widgets))
         }
 
-        /** Draws the timeline for what one widget shows now, before that widget is put together. */
-        private suspend fun drawAhead(context: Context, id: GlanceId, data: WidgetData) {
-            if (!canSwipeTimeline) return
-            val view = viewFrom(UpcomingWidget().getAppWidgetState(context, id), data.now)
-            GlanceAppWidgetManager(context).getAppWidgetSizes(id).forEach { size ->
-                val layout = WidgetLayout(size, view)
-                if (!layout.narrow && layout.skyHeight > 0.dp) StripPictures.prepare(context, layout.stripKey(data, data.shown(view)))
+        /** Goes on when the screen that asked for it closes. */
+        fun refreshInBackground(context: Context) {
+            background.launch {
+                try {
+                    refreshAll(context)
+                } catch (e: Exception) {
+                    Log.w("UpcomingWidget", "Drawing the widget failed", e)
+                }
             }
         }
 
-        suspend fun drawAhead(context: Context, id: GlanceId) {
-            data.value?.let { drawAhead(context, id, it) }
+        /** After a tap. [moveBy] scrolls the timeline that many pieces, for those who rather tap than swipe. */
+        suspend fun redraw(context: Context, id: GlanceId, moveBy: Int = 0) =
+            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), moveBy, reuse = REUSE_FOR)
+
+        suspend fun refresh(context: Context, appWidgetIds: IntArray, moveBy: Int = 0, reuse: Duration = Duration.ZERO) = withContext(Dispatchers.Default) {
+            oneAtATime.withLock {
+                if (appWidgetIds.isEmpty()) return@withLock
+                val data = loaded?.takeIf { Clock.System.now() - it.now < reuse } ?: load(context).also { loaded = it }
+                val manager = GlanceAppWidgetManager(context)
+                appWidgetIds.forEach { appWidgetId ->
+                    val id = manager.getGlanceIdBy(appWidgetId)
+                    val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
+                    val sizes = manager.getAppWidgetSizes(id)
+                    val views = widgetViews(context, data, viewFrom(state, data.now), sizes, id, moveBy)
+                    AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
+                }
+            }
         }
     }
 }
 
-class UpcomingWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = UpcomingWidget()
+/**
+ * Puts the widget together with Glance, and then adds the timeline's pictures.
+ * Glance can't do that part: home screens fill a list only when it is filled by
+ * the outermost layout, and views of our own are never that in Glance.
+ */
+@OptIn(ExperimentalGlanceApi::class)
+suspend fun widgetViews(
+    context: Context,
+    data: WidgetData,
+    view: WidgetView,
+    sizes: List<DpSize>,
+    id: GlanceId,
+    moveBy: Int = 0,
+): RemoteViews {
+    if (!canSwipeTimeline) return UpcomingWidget(data, view, size = null).runComposition(context, id, sizes = sizes).first()
+    val views = sizes.distinct().associate { size ->
+        val layout = WidgetLayout(size, view)
+        val one = UpcomingWidget(data, view, size).runComposition(context, id).first()
+        if (layout.swipe) fillStrip(context, one, layout.stripKey(data, data.shown(view)), moveBy)
+        SizeF(size.width.value, size.height.value) to one
+    }
+    return views.values.singleOrNull() ?: RemoteViews(views)
+}
 
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        RefreshWorker.redrawSoon(context)
+class UpcomingWidgetReceiver : AppWidgetProvider() {
+    override fun onEnabled(context: Context) = RefreshWorker.redrawSoon(context)
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) =
+        inBackground { UpcomingWidget.refresh(context, appWidgetIds) }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, options: Bundle) =
+        inBackground { UpcomingWidget.refresh(context, intArrayOf(appWidgetId)) }
+
+    private fun inBackground(block: suspend () -> Unit) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                Log.w("UpcomingWidget", "Drawing the widget failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
@@ -254,9 +332,8 @@ class MoveDayAction : ActionCallback {
 
 /** The arrows next to a timeline that can also be swiped. */
 class MoveStripAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        if (canSwipeTimeline) moveStrip(context, GlanceAppWidgetManager(context).getAppWidgetId(glanceId), parameters[BY] ?: 1)
-    }
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        UpcomingWidget.redraw(context, glanceId, moveBy = parameters[BY] ?: STRIP_STEP)
 
     companion object {
         val BY = ActionParameters.Key<Int>("by")
@@ -274,8 +351,7 @@ class ShowListAction : ActionCallback {
 
 private suspend fun change(context: Context, id: GlanceId, block: (MutablePreferences) -> Unit) {
     updateAppWidgetState(context, id) { block(it) }
-    UpcomingWidget.drawAhead(context, id)
-    UpcomingWidget().update(context, id)
+    UpcomingWidget.redraw(context, id)
 }
 
 internal fun filterFrom(name: String?): EntryFilter =
@@ -307,10 +383,9 @@ private class WidgetColors(theme: SkyTheme) {
 }
 
 @Composable
-fun WidgetContent(data: WidgetData, view: WidgetView) {
+private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
     val context = LocalContext.current
     val text = EntryText(context)
-    val size = LocalSize.current
     val layout = remember(size, view) { WidgetLayout(size, view) }
     val skyHeight = layout.skyHeight
     val colors = WidgetColors(data.theme)
@@ -344,12 +419,10 @@ private fun Sky(
     val context = LocalContext.current
     val narrow = layout.narrow
     val size = DpSize(layout.size.width, layout.skyHeight)
-    val swipe = canSwipeTimeline && !narrow
     val open = next?.let { openEntry(it) } ?: quickAdd()
     Box(GlanceModifier.fillMaxWidth().height(size.height).background(data.theme.night.top)) {
-        if (swipe) {
-            val strip = remember(data, entries, layout, context) { timelineStrip(context, layout.stripKey(data, entries), size.width) }
-            AndroidRemoteViews(strip, GlanceModifier.fillMaxSize())
+        if (layout.swipe) {
+            AndroidRemoteViews(emptyStrip(context, size), GlanceModifier.fillMaxSize())
         } else {
             val picture = remember(data, entries, layout, view.day, context) {
                 timelineBitmap(context, layout.timeline(data, entries), data.theme, size, layout.style, contentTop = HEADER_HEIGHT, view.day)
@@ -374,10 +447,10 @@ private fun Sky(
                     }
                 }
                 if (!narrow) {
-                    if (swipe) {
-                        RoundButton(R.drawable.ic_prev, R.string.widget_back, moveStripBy(-1))
+                    if (layout.swipe) {
+                        RoundButton(R.drawable.ic_prev, R.string.widget_back, moveStripBy(-STRIP_STEP))
                         Spacer(GlanceModifier.width(4.dp))
-                        RoundButton(R.drawable.ic_next, R.string.widget_forward, moveStripBy(1))
+                        RoundButton(R.drawable.ic_next, R.string.widget_forward, moveStripBy(STRIP_STEP))
                     } else {
                         if (view.day > 0) {
                             RoundButton(R.drawable.ic_prev, R.string.widget_back, moveTo(view.day - 1))
@@ -443,7 +516,7 @@ private fun CountdownText(entry: CalendarEntry, data: WidgetData, text: EntryTex
     if (left is Countdown.Hours && left.hours < 24 && start != null) {
         val views = RemoteViews(context.packageName, R.layout.widget_countdown)
         val until = (start - data.now).inWholeMilliseconds
-        views.setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + until, null, true)
+        views.setChronometer(R.id.countdown, data.realtime + until, null, true)
         views.setChronometerCountDown(R.id.countdown, true)
         views.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, size.toFloat())
         // Without a height it takes all there is, and pushes the title out.
