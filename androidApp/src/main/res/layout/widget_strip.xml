@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The timeline that can be swiped sideways. Widgets only offer lists that scroll up and down,
+    so this is such a list turned on its side; its rows are turned back upright.
+
+    It is also laid out three times as large and shrunk again. A finger then moves three times
+    as far inside the list, which makes the list notice a swipe before the home screen does.
+    The sizes are set in code.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ListView
+        android:id="@+id/strip"
+        android:layout_width="300dp"
+        android:layout_height="300dp"
+        android:layout_gravity="center"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:listSelector="@android:color/transparent"
+        android:overScrollMode="never"
+        android:rotation="-90"
+        android:scaleX="0.33333334"
+        android:scaleY="0.33333334"
+        android:scrollbars="none" />
+</FrameLayout>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One piece of the timeline, turned and enlarged to undo what widget_strip.xml does. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false">
+
+    <FrameLayout
+        android:id="@+id/strip_row"
+        android:layout_width="match_parent"
+        android:layout_height="300dp"
+        android:clipChildren="false">
+
+        <FrameLayout
+            android:id="@+id/strip_part"
+            android:layout_width="100dp"
+            android:layout_height="100dp"
+            android:layout_gravity="center"
+            android:clipChildren="false"
+            android:rotation="90"
+            android:scaleX="3"
+            android:scaleY="3">
+
+            <ImageView
+                android:id="@+id/strip_picture"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+
+            <!--
+                Lie over the cards in the picture, so those can be tapped and read aloud. More don't fit
+                next to each other. They aren't added in code, because Android 12 ignores taps on such views.
+            -->
+            <FrameLayout
+                android:id="@+id/strip_card_1"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_2"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_3"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_4"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_5"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_6"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_7"
+                style="@style/StripCard" />
+
+            <FrameLayout
+                android:id="@+id/strip_card_8"
+                style="@style/StripCard" />
+        </FrameLayout>
+    </FrameLayout>
+</FrameLayout>

@@ -86,14 +86,23 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent) {
         calendarCore.supabase.handleDeeplinks(intent)
         intent.getStringExtra(EXTRA_ENTRY)?.let(upcoming::select)
+        intent.getStringExtra(EXTRA_FORM)?.let(upcoming::openForm)
     }
 
     companion object {
         private const val EXTRA_ENTRY = "entry"
+        private const val EXTRA_FORM = "form"
 
         /** The action makes each entry's intent distinct, or Android would reuse the first one. */
         fun openEntryIntent(context: Context, entryId: String): Intent =
             Intent(context, MainActivity::class.java).setAction("open:$entryId").putExtra(EXTRA_ENTRY, entryId)
+
+        /** Completes an intent for this activity, so that it opens an entry. */
+        fun entryExtras(entryId: String): Intent = Intent().putExtra(EXTRA_ENTRY, entryId)
+
+        /** Opens the full form, filled in with what was already written. */
+        fun formIntent(context: Context, text: String): Intent =
+            Intent(context, MainActivity::class.java).setAction("form").putExtra(EXTRA_FORM, text)
     }
 }
 
@@ -134,11 +143,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
         override fun select(id: String?) = upcoming.select(id)
         override fun allowCalendar() = askForCalendar()
         override fun usePhoneLocation() = useLocation()
-        override fun addEvent() {
-            if (upcomingState.calendarAccess) nav.navigate("event") else askForCalendar()
-        }
-
-        override fun addBirthday() = nav.navigate("birthday")
+        override fun add() = startActivity(QuickAddActivity.intent(this@App))
         override fun editBirthday(id: String) {
             upcoming.select(null)
             nav.navigate("birthday?id=$id")
@@ -185,6 +190,13 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
         if (upcomingState.selectedId != null) nav.popBackStack(Tab.UPCOMING.route, inclusive = false)
     }
 
+    LaunchedEffect(upcomingState.form, upcomingState.loaded) {
+        val form = upcomingState.form.takeIf { upcomingState.loaded } ?: return@LaunchedEffect
+        if (!form.birthday && !upcomingState.calendarAccess) askForCalendar()
+        nav.navigate(if (form.birthday) "birthday" else "event") { launchSingleTop = true }
+        upcoming.formOpened()
+    }
+
     NavHost(nav, startDestination = Tab.UPCOMING.route) {
         composable(Tab.UPCOMING.route) {
             UpcomingScreen(upcomingState, upcomingActions, timeline) { BottomBar(nav, Tab.UPCOMING) }
@@ -222,6 +234,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
                 calendars = upcomingState.writableCalendars,
                 today = upcomingState.today.toJavaLocalDate(),
                 onSave = upcoming::addEvent,
+                draft = upcoming.draft,
                 onBack = { nav.popBackStack() },
             )
         }
@@ -229,6 +242,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
             val birthday = upcomingState.birthday(entry.arguments?.getString("id"))
             BirthdayScreen(
                 birthday = birthday,
+                draft = upcoming.draft.takeIf { birthday == null },
                 thisYear = upcomingState.today.year,
                 onSave = { name, month, day, year -> upcoming.saveBirthday(birthday?.id, name, month, day, year) },
                 onBack = { nav.popBackStack() },

@@ -92,7 +92,7 @@
     <string name="error_network">Couldn\'t reach the server. Check your connection and try again.</string>
     <string name="retry">Try again</string>
     <string name="settings_widget">Home screen widget</string>
-    <string name="settings_widget_body">Shows your next date on a timeline, with the following ones in a list. The arrows move the timeline, and the small arrow by the list opens and closes it.</string>
+    <string name="settings_widget_body">Shows your next date on a timeline, with the following ones in a list. Swipe the timeline sideways, or use its arrows, to see what comes later. Tap + to add something.</string>
     <string name="settings_add_widget">Add to home screen</string>
     <string name="settings_widget_manual">Touch and hold your home screen, choose Widgets and find Calendar Widget.</string>
     <string name="settings_calendars">Calendars to show</string>
@@ -139,8 +139,30 @@
     <string name="widget_show_list">Show the list</string>
     <string name="widget_hide_list">Hide the list</string>
     <string name="widget_list_title">Coming up</string>
+    <string name="timeline_later">later</string>
+    <string name="unit_minutes">min</string>
+    <string name="quick_add_title">Add a date</string>
+    <string name="quick_add_hint">Dentist Thursday 14:00</string>
+    <string name="quick_add_help">Write what and when. For a birthday: \"Anna birthday 12 March\".</string>
+    <string name="quick_add_more">More options</string>
+    <string name="quick_add_calendar">Saves to %1$s</string>
+    <string name="quick_add_failed">It could not be saved in this calendar. Try another one.</string>
+    <string name="add_time">Add time</string>
+    <string name="pick_day">Pick a day</string>
+    <string name="next_week">Next week</string>
+    <string name="widget_add">Add a date</string>
+    <string name="quick_add_saved">Added: %1$s</string>
+    <string name="quick_add_needs_calendar">Allow calendar access to save events. Birthdays work without it.</string>
     <plurals name="days_left">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="unit_hours">
+        <item quantity="one">hour</item>
+        <item quantity="other">hours</item>
+    </plurals>
+    <plurals name="unit_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
     </plurals>
 </resources>

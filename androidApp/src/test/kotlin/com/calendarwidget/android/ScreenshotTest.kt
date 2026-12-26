@@ -2,7 +2,17 @@ package com.calendarwidget.android
 
 import android.app.Application
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
+import android.os.Looper
 import android.os.Parcel
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ListView
 import android.widget.RemoteViews
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,48 +25,56 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.GlanceId
-import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.compose
-import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.test.core.app.ApplicationProvider
 import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.CardSizes
+import com.calendarwidget.android.timeline.TimelineData
+import com.calendarwidget.android.timeline.TimelineLayout
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.BirthdayScreen
 import com.calendarwidget.android.ui.ConnectionScreen
 import com.calendarwidget.android.ui.EventScreen
 import com.calendarwidget.android.ui.PeopleScreen
+import com.calendarwidget.android.ui.PeopleState
+import com.calendarwidget.android.ui.QuickAddSheet
+import com.calendarwidget.android.ui.QuickAddState
 import com.calendarwidget.android.ui.SettingsScreen
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingState
-import com.calendarwidget.android.ui.PeopleState
-import com.calendarwidget.android.widget.WidgetContent
+import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.android.widget.WidgetData
 import com.calendarwidget.android.widget.WidgetView
+import com.calendarwidget.android.widget.widgetViews
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.lang.reflect.Proxy
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.util.concurrent.Executor
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.LocalDate
-import java.time.LocalTime
 
 /** Renders every screen and widget size with sample data, to look at in build/screenshots. */
 @RunWith(RobolectricTestRunner::class)
@@ -82,6 +100,28 @@ class ScreenshotTest {
 
     @Test
     fun summer() = screen("summer") { UpcomingScreen(Samples.summer, Samples) { } }
+
+    @Test
+    fun busyDay() = screen("busy-day") { UpcomingScreen(Samples.busy, Samples) { } }
+
+    /** However full a day is, no card may cover another one, and none is left out. */
+    @Test
+    fun cardsNeverCoverEachOther() {
+        val state = Samples.busy
+        val data = TimelineData(state.now, state.zone, state.entries.orEmpty())
+        for (lanes in 1..3) {
+            val layout = TimelineLayout(data, 32f, CardSizes({ 200f + it.title.length * 10 }, lanes, gap = 8f, smallShift = 40f), 8f)
+            assertEquals(data.entries.size, layout.items.size)
+            layout.items.groupBy { it.lane }.forEach { (lane, items) ->
+                assertNotNull(lane)
+                items.sortedBy { it.left }.zipWithNext { a, b ->
+                    assertTrue("${a.entry.title} covers ${b.entry.title}", a.left + 200 + a.entry.title.length * 10 <= b.left)
+                }
+            }
+            for (item in layout.items.filter { !it.allDay }) assertTrue(item.entry.title, item.left >= layout.x(item.start) - 0.1f)
+            for (hour in listOf(-5f, 0f, 13.5f, 40f, 500f)) assertEquals(hour, layout.hour(layout.x(hour)), 0.01f)
+        }
+    }
 
     @Test
     fun themes() {
@@ -158,6 +198,25 @@ class ScreenshotTest {
     fun newBirthday() = screen("new-birthday") { BirthdayScreen(null, 2027, { _, _, _, _ -> }, {}) }
 
     @Test
+    fun quickAdd() {
+        var text by mutableStateOf("")
+        compose.setContent {
+            AppTheme {
+                Box(Modifier.background(Color(0xFF6B7A90))) {
+                    key(text) {
+                        QuickAddSheet(QuickAddState(calendars = Samples.calendars.take(2)), LocalDateTime.of(2027, 1, 10, 9, 20), {}, {}, {}, {}, text)
+                    }
+                }
+            }
+        }
+        for ((name, input) in listOf("empty" to "", "event" to "Dentist Thursday 14:00", "birthday" to "Anna's birthday 12 March 2019")) {
+            text = input
+            compose.waitForIdle()
+            capture("quick-add-$name")
+        }
+    }
+
+    @Test
     fun widgetSmall() = widget("widget-small", 150, 150)
 
     @Test
@@ -201,28 +260,76 @@ class ScreenshotTest {
     private fun widgetData(state: UpcomingState) =
         WidgetData(state.entries.orEmpty(), state.now, state.zone, state.local.place, state.local.forecast)
 
-    /** Android hands the widget to the launcher in one message of at most 1 MB, shared with other traffic. */
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    /** Android hands the widget to the launcher in one message of at most 0.5 MB. */
     @Test
     fun fullWidgetFitsInOneMessage() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val entries = List(300) { i -> Samples.upcoming.entries!![i % 7].copy(id = "$i", title = "A rather long event title, number $i") }
-        val full = object : GlanceAppWidget() {
-            override val sizeMode = SizeMode.Exact
-            override suspend fun provideGlance(context: android.content.Context, id: GlanceId) =
-                provideContent { WidgetContent(widgetData(Samples.upcoming).copy(entries = entries), WidgetView()) }
-        }
+        val data = widgetData(Samples.upcoming).copy(entries = entries)
         // The widget sends one layout for each way the phone can be turned.
         val bytes = listOf(260, 520).sumOf { height ->
-            val views = runBlocking { full.compose(context, size = DpSize(320.dp, height.dp)) }
+            val views = runBlocking { widgetViews(context, data, WidgetView(), listOf(DpSize(320.dp, height.dp)), widgetId) }
             val parcel = Parcel.obtain()
             views.writeToParcel(parcel, 0)
-            // A phone passes pictures on in shared memory, outside the message. The test environment doesn't.
-            val sky = 320 * 2 * (if (height < 380) 160 else 208) * 2 * 4
-            (parcel.dataSize() - sky).also { parcel.recycle() }
+            // A phone passes on what is larger than 16 kB in shared memory, outside the message. The test environment doesn't.
+            val message = parcel.marshall()
+            parcel.recycle()
+            message.size - jpegSizes(message).filter { it > 16 * 1024 }.sum()
         }
         println("Widget size: $bytes bytes")
         assertTrue("$bytes bytes", bytes < 500_000)
+    }
+
+    private fun jpegSizes(bytes: ByteArray): List<Int> {
+        fun find(from: Int, vararg values: Int) =
+            (from..bytes.size - values.size).firstOrNull { at -> values.indices.all { bytes[at + it] == values[it].toByte() } }
+        return generateSequence(find(0, 0xFF, 0xD8, 0xFF)) { start -> find(start + 3, 0xFF, 0xD8, 0xFF) }
+            .map { start -> checkNotNull(find(start, 0xFF, 0xD9)) + 2 - start }.toList()
+    }
+
+    /** Before Android 12 the arrows take the place of swiping. */
+    @Test
+    @Config(sdk = [30])
+    fun widgetOnAndroid11() = widget("widget-android-11", 340, 430)
+
+    /** Swipes the timeline to a later date, the way a finger would. */
+    @Test
+    @Config(sdk = [32, 33, 36])
+    fun widgetSwiped() = swipeThrough("widget-swiped", Samples.upcoming)
+
+    @Test
+    fun widgetSwipedOnABusyDay() = swipeThrough("widget-busy", Samples.busy)
+
+    private fun swipeThrough(name: String, state: UpcomingState) {
+        widget("$name-0", 340, 430, data = widgetData(state))
+        for (i in 1..4) {
+            val host = checkNotNull(host)
+            val y = host.height * 0.4f
+            val from = host.width * 0.9f
+            val start = SystemClock.uptimeMillis()
+            fun touch(action: Int, x: Float, after: Long) =
+                MotionEvent.obtain(start, start + after, action, x, y, 0).let { host.dispatchTouchEvent(it); it.recycle() }
+            compose.runOnUiThread {
+                touch(MotionEvent.ACTION_DOWN, from, 0)
+                for (step in 1..40) touch(MotionEvent.ACTION_MOVE, from - host.width * 0.8f * step / 40, step * 20L)
+                // Resting before letting go, so it doesn't roll on.
+                touch(MotionEvent.ACTION_MOVE, from - host.width * 0.8f, 1500)
+                touch(MotionEvent.ACTION_UP, from - host.width * 0.8f, 1520)
+            }
+            compose.waitForIdle()
+            capture("$name-$i")
+        }
+        val strip = checkNotNull(host).findViewById<ListView>(R.id.strip)
+        assertTrue("Still at the start", strip.firstVisiblePosition > 1 || strip.getChildAt(0).top < -strip.height)
+    }
+
+    @Test
+    @Config(sdk = [32, 33, 36])
+    fun cardsInTheTimelineCanBeTapped() {
+        widget("widget-tapped", 340, 430, data = widgetData(Samples.summer))
+        val card = checkNotNull(host).findViewById<ListView>(R.id.strip).getChildAt(0).findViewById<View>(R.id.strip_card_1)
+        // Android ignores what a card should open in some places of a layout, and then sets no listener.
+        assertTrue(card.hasOnClickListeners())
     }
 
     @Test
@@ -239,7 +346,6 @@ class ScreenshotTest {
     @OptIn(ExperimentalRoborazziApi::class)
     private fun capture(name: String) = captureScreenRoboImage("build/screenshots/$name.png")
 
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     private fun widget(
         name: String,
         width: Int,
@@ -248,12 +354,7 @@ class ScreenshotTest {
         data: WidgetData = widgetData(Samples.upcoming),
     ) {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val sample = object : GlanceAppWidget() {
-            override val sizeMode = SizeMode.Exact
-            override suspend fun provideGlance(context: android.content.Context, id: GlanceId) =
-                provideContent { WidgetContent(data, view) }
-        }
-        val remoteViews = runBlocking { sample.compose(context, size = DpSize(width.dp, height.dp)) }
+        val remoteViews = runBlocking { widgetViews(context, data, view, listOf(DpSize(width.dp, height.dp)), widgetId) }
         // Lists in a widget only fill in inside a real widget host.
         shownWidget = Triple(remoteViews, width, height)
         if (!hosting) {
@@ -261,11 +362,40 @@ class ScreenshotTest {
             compose.setContent { WidgetHost() }
         }
         compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
         capture(name)
     }
 
     private var shownWidget by mutableStateOf<Triple<RemoteViews, Int, Int>?>(null)
     private var hosting = false
+    private var host: AppWidgetHostView? = null
+
+    private val widgetId: GlanceId
+        get() {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val info = AppWidgetProviderInfo().apply { provider = ComponentName(context, UpcomingWidgetReceiver::class.java) }
+            shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(1, info)
+            return GlanceAppWidgetManager(context).getGlanceIdBy(1)
+        }
+
+    /**
+     * Loads the widget in the background like home screens do. Android then ignores more of what a
+     * widget asks for, which stays unnoticed with the simpler [RemoteViews.apply]. Apps can't call this.
+     */
+    private fun homeScreen(context: Context, views: RemoteViews) = AppWidgetHostView(context).apply {
+        setPadding(0, 0, 0, 0)
+        val listener = Class.forName("android.widget.RemoteViews\$OnViewAppliedListener")
+        val whenApplied = Proxy.newProxyInstance(listener.classLoader, arrayOf(listener)) { _, method, arguments ->
+            when (method.name) {
+                "onViewApplied" -> addView(arguments[0] as View)
+                "onError" -> throw arguments[0] as Exception
+            }
+        }
+        RemoteViews::class.java
+            .getMethod("applyAsync", Context::class.java, ViewGroup::class.java, Executor::class.java, listener)
+            .invoke(views, context, this, Executor(Runnable::run), whenApplied)
+    }
 
     /** Stands in for a home screen. */
     @Composable
@@ -277,7 +407,7 @@ class ScreenshotTest {
         ) {
             key(views) {
                 AndroidView(
-                    factory = { AppWidgetHostView(it).apply { setPadding(0, 0, 0, 0); addView(views.apply(it, this)) } },
+                    factory = { homeScreen(it, views).also { host = it } },
                     modifier = Modifier.size(width.dp, height.dp),
                 )
             }

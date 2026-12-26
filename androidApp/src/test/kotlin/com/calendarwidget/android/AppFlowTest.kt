@@ -12,6 +12,7 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -69,15 +70,28 @@ class AppFlowTest {
 
     @Test
     fun addsABirthdayWithoutCalendarAccess() {
+        ActivityScenario.launch(QuickAddActivity::class.java).use { screen ->
+            compose.onNode(hasSetTextAction()).performTextInput("Anna's birthday 3 March")
+            compose.onNodeWithText("Save").performClick()
+            // It closes by itself once the birthday is saved.
+            var closing = false
+            compose.waitUntil(10_000) {
+                screen.onActivity { closing = it.isFinishing }
+                closing
+            }
+        }
         ActivityScenario.launch(MainActivity::class.java).use {
             waitForText("Allow calendar access")
-            compose.onNodeWithContentDescription("Add").performClick()
-            compose.onNodeWithText("Birthday").performClick()
-            compose.onNodeWithText("Name").performTextInput("Anna")
-            compose.onNodeWithText("Day").performTextInput("3")
-            compose.onNodeWithText("Save").performClick()
             waitForText("Anna")
-            compose.onNodeWithText("Anna").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun opensTheFullFormWithWhatWasWritten() {
+        ActivityScenario.launch<MainActivity>(MainActivity.formIntent(app, "Leo birthday 12 June 2015")).use {
+            waitForText("New birthday")
+            compose.onNodeWithText("Leo").assertIsDisplayed()
+            compose.onNodeWithText("2015").assertIsDisplayed()
         }
     }
 
