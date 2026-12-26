@@ -15,8 +15,10 @@ android {
         applicationId = "com.calendarwidget.android"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // Play needs a higher code for every upload. GitHub Actions passes its run number.
+        val buildNumber = providers.environmentVariable("BUILD_NUMBER").orNull?.toInt()
+        versionCode = buildNumber ?: 1
+        versionName = "0.1.${buildNumber ?: 0}"
     }
 
     androidResources {
@@ -33,6 +35,16 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // The Play upload key is never checked in. Without it, release builds are unsigned.
+        val uploadKeystore = providers.environmentVariable("UPLOAD_KEYSTORE").orNull
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = providers.environmentVariable("UPLOAD_KEYSTORE_PASSWORD").get()
+                keyAlias = "upload"
+                keyPassword = storePassword
+            }
+        }
     }
 
     buildFeatures {
@@ -42,6 +54,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
 

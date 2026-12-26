@@ -38,6 +38,30 @@ installable debug APK and the screenshots to the run.
 
 Or open the project in Android Studio and run the `androidApp` configuration.
 
+## Release to Google Play
+
+Every merge to `development` builds a signed bundle and uploads it to Play's **internal testing**
+track, never to production. The build number is the workflow's run number, so it always goes up.
+
+One-time setup:
+
+1. Create the app in Play Console and upload the first bundle to Internal testing by hand. Play
+   requires that before it accepts automatic uploads.
+2. Enable the **Google Play Android Developer API** in the service account's Google Cloud project.
+   In Play Console > Users and permissions, invite the service account's email with permission to
+   release this app to testing tracks.
+3. Add the repository secrets `ANDROID_KEYSTORE_BASE64` (the upload keystore, base64),
+   `ANDROID_KEYSTORE_PASS` and `PLAY_SERVICE_ACCOUNT` (the service account's JSON key).
+4. Set the repository variable `PLAY_UPLOAD` to `true`. If Play answers that only draft releases
+   are allowed on a draft app, also set `PLAY_RELEASE_STATUS` to `draft`. Uploads then have to be
+   rolled out in Play Console until the app's setup there is finished.
+
+The upload key is not in this repository. To build a signed bundle locally:
+
+```
+UPLOAD_KEYSTORE=/path/to/upload-keystore.p12 UPLOAD_KEYSTORE_PASSWORD=... ./gradlew :androidApp:bundleRelease
+```
+
 ## How dates get to the screen
 
 - **This phone's calendars** are read fresh every time. **Birthdays** are stored on the phone.
