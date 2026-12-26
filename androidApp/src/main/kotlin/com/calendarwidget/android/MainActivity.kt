@@ -50,6 +50,7 @@ import com.calendarwidget.android.ui.UpcomingActions
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingViewModel
 import com.calendarwidget.android.widget.UpcomingWidgetReceiver
+import com.calendarwidget.android.widget.UpcomingWidget
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.sharing.Connection
@@ -76,6 +77,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Often back to the home screen, where the widget should show what is next.
+        if (!isChangingConfigurations) UpcomingWidget.refreshInBackground(applicationContext)
     }
 
     override fun onResume() {

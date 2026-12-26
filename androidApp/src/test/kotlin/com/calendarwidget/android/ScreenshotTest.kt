@@ -1,5 +1,6 @@
 package com.calendarwidget.android
 
+import android.app.AlarmManager
 import android.app.Application
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
@@ -53,6 +54,7 @@ import com.calendarwidget.android.ui.QuickAddState
 import com.calendarwidget.android.ui.SettingsScreen
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingState
+import com.calendarwidget.android.widget.ReturnToNow
 import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.android.widget.WidgetData
 import com.calendarwidget.android.widget.WidgetView
@@ -66,6 +68,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -354,6 +357,38 @@ class ScreenshotTest {
         }
         val strip = checkNotNull(host).findViewById<ListView>(R.id.strip)
         assertTrue("Still at the start", strip.firstVisiblePosition > 1 || strip.getChildAt(0).top < -strip.height)
+
+        // A tap keeps the timeline where it is, and later it goes back to now by itself.
+        val before = strip.firstVisiblePosition to strip.getChildAt(0).top
+        update(state, toNow = false)
+        assertEquals(before, strip.firstVisiblePosition to strip.getChildAt(0).top)
+        update(state, toNow = true)
+        capture("$name-now")
+        assertEquals(0 to 0, strip.firstVisiblePosition to strip.getChildAt(0).top)
+    }
+
+    /** Every update of the widget plans the next return to now, without waking the phone for it. */
+    @Test
+    fun widgetPlansItsReturnToNow() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val alarms = shadowOf(context.getSystemService(AlarmManager::class.java))
+        ReturnToNow.schedule(context)
+        ReturnToNow.schedule(context)
+        val alarm = alarms.scheduledAlarms.single()
+        assertEquals(AlarmManager.ELAPSED_REALTIME, alarm.type)
+        ReturnToNow.cancel(context)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+
+    /** The way a home screen updates a widget that it shows already. */
+    private fun update(state: UpcomingState, toNow: Boolean) {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val views = runBlocking { widgetViews(context, widgetData(state), WidgetView(), listOf(DpSize(340.dp, 430.dp)), widgetId, toNow) }
+        compose.runOnUiThread { views.reapply(context, checkNotNull(host).getChildAt(0)) }
+        repeat(100) {
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+            compose.waitForIdle()
+        }
     }
 
     @Test
