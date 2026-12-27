@@ -23,14 +23,21 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		21D5E11D7015A52BCC064096 /* proxy DaysightWidget */ = {
+		5816190BA17007B7E139D648 /* proxy Daysight DaysightWidget */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 46F86FAA6BBF9AC94A7E4595;
 			proxyType = 1;
 			remoteGlobalIDString = 3208E9938159ABF45DBD52D6;
 			remoteInfo = DaysightWidget;
 		};
-		D4BC3F8919DEEB055417440A /* proxy Daysight */ = {
+		6F2845B4414882D5C339B110 /* proxy DaysightTests Daysight */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 2FCD179C787E59AF4A24CDF6;
+			remoteInfo = Daysight;
+		};
+		7C299B4F6FC99544952215CB /* proxy HomeTests Daysight */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 46F86FAA6BBF9AC94A7E4595;
 			proxyType = 1;
@@ -88,6 +95,13 @@
 			path = DaysightTests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		C06E0115984AB4EFB0742726 /* HomeTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = HomeTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -109,6 +123,11 @@
 		D64AD554C8A1C6C4EC82FEB8 /* folder DaysightTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = DaysightTests;
+			sourceTree = "<group>";
+		};
+		4090C2440E72BA0FEB28CA24 /* folder HomeTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HomeTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -135,6 +154,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		002C9BF5D1DBEA23A98780F7 /* HomeTests Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -144,6 +170,7 @@
 				778A31EE108140516FC608EF /* Daysight.app */,
 				BDF9ED3FC96847858FA5866B /* DaysightWidget.appex */,
 				0C4D43C1F97143C7E000AABC /* DaysightTests.xctest */,
+				C06E0115984AB4EFB0742726 /* HomeTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -155,6 +182,7 @@
 				7F4CB159939A8912DED0765A /* folder DaysightWidget */,
 				E2D679D20190966319681302 /* folder Common */,
 				D64AD554C8A1C6C4EC82FEB8 /* folder DaysightTests */,
+				4090C2440E72BA0FEB28CA24 /* folder HomeTests */,
 				FA535FFB25E1FD20341652F9 /* Config */,
 				C8017AE723E0DC30C8DB571F /* figtree.ttf */,
 				068F80C7519D0528FB08E821 /* Products */,
@@ -177,7 +205,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				3CE6F01743952447FC11999F /* needs DaysightWidget */,
+				E8BC170FC8468707A0A13603 /* Daysight needs DaysightWidget */,
 			);
 			fileSystemSynchronizedGroups = (
 				DFBAE8D9548E69AED3E2A3E7 /* folder Daysight */,
@@ -221,7 +249,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				CB9F7B60C0AB344D16946797 /* needs Daysight */,
+				F12F58ADE5FAA74A41AB369E /* DaysightTests needs Daysight */,
 			);
 			fileSystemSynchronizedGroups = (
 				D64AD554C8A1C6C4EC82FEB8 /* folder DaysightTests */,
@@ -230,6 +258,27 @@
 			productName = DaysightTests;
 			productReference = 0C4D43C1F97143C7E000AABC;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		CCE52E763271B9C28BD48B67 /* target HomeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF00FD68534B0144000E2799;
+			buildPhases = (
+				102C8B33055FEC85C731C940 /* HomeTests Sources */,
+				002C9BF5D1DBEA23A98780F7 /* HomeTests Frameworks */,
+				FD5D1E7AAF04C87AD52E297A /* HomeTests Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7AEE502B7C0098B226761D5A /* HomeTests needs Daysight */,
+			);
+			fileSystemSynchronizedGroups = (
+				4090C2440E72BA0FEB28CA24 /* folder HomeTests */,
+			);
+			name = HomeTests;
+			productName = HomeTests;
+			productReference = C06E0115984AB4EFB0742726;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -241,6 +290,9 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					07FF5C447FA80D94868C2B48 = {
+						TestTargetID = 2FCD179C787E59AF4A24CDF6;
+					};
+					CCE52E763271B9C28BD48B67 = {
 						TestTargetID = 2FCD179C787E59AF4A24CDF6;
 					};
 				};
@@ -263,6 +315,7 @@
 				2FCD179C787E59AF4A24CDF6 /* target Daysight */,
 				3208E9938159ABF45DBD52D6 /* target DaysightWidget */,
 				07FF5C447FA80D94868C2B48 /* target DaysightTests */,
+				CCE52E763271B9C28BD48B67 /* target HomeTests */,
 			);
 		};
 /* End PBXProject section */
@@ -285,6 +338,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BBD9C703AE4E23CFE2C94C79 /* DaysightTests Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD5D1E7AAF04C87AD52E297A /* HomeTests Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -348,18 +408,30 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		102C8B33055FEC85C731C940 /* HomeTests Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		3CE6F01743952447FC11999F /* needs DaysightWidget */ = {
+		E8BC170FC8468707A0A13603 /* Daysight needs DaysightWidget */ = {
 			isa = PBXTargetDependency;
 			target = 3208E9938159ABF45DBD52D6;
-			targetProxy = 21D5E11D7015A52BCC064096;
+			targetProxy = 5816190BA17007B7E139D648;
 		};
-		CB9F7B60C0AB344D16946797 /* needs Daysight */ = {
+		F12F58ADE5FAA74A41AB369E /* DaysightTests needs Daysight */ = {
 			isa = PBXTargetDependency;
 			target = 2FCD179C787E59AF4A24CDF6;
-			targetProxy = D4BC3F8919DEEB055417440A;
+			targetProxy = 6F2845B4414882D5C339B110;
+		};
+		7AEE502B7C0098B226761D5A /* HomeTests needs Daysight */ = {
+			isa = PBXTargetDependency;
+			target = 2FCD179C787E59AF4A24CDF6;
+			targetProxy = 7C299B4F6FC99544952215CB;
 		};
 /* End PBXTargetDependency section */
 
@@ -490,6 +562,24 @@
 			};
 			name = Release;
 		};
+		D4F47A582B126D2FBF218E8D /* HomeTests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight.hometests;
+				TEST_TARGET_NAME = Daysight;
+			};
+			name = Debug;
+		};
+		2D5103B6F53CFCEE335892B1 /* HomeTests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight.hometests;
+				TEST_TARGET_NAME = Daysight;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -525,6 +615,15 @@
 			buildConfigurations = (
 				A6D254E0B0B91760E8EFA071 /* DaysightTests Debug */,
 				84C3202939489956B5E27BA9 /* DaysightTests Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AF00FD68534B0144000E2799 /* HomeTests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D4F47A582B126D2FBF218E8D /* HomeTests Debug */,
+				2D5103B6F53CFCEE335892B1 /* HomeTests Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -27,9 +27,12 @@ struct UpcomingScreen: View {
                 }
             }
             .ignoresSafeArea(edges: .top)
+            .withoutTopEdgeEffect()
             .overlay(alignment: .bottomTrailing) { addButton }
         }
         .background(colors.background)
+        // The keyboard of a sheet is no reason to make the sky smaller.
+        .ignoresSafeArea(.keyboard)
     }
 
     @ViewBuilder private func sky(_ statusBar: Double) -> some View {
@@ -168,6 +171,17 @@ struct UpcomingScreen: View {
         .buttonStyle(.plain)
         .padding(18)
         .accessibilityLabel(tr("add"))
+    }
+}
+
+private extension View {
+    /// The sky goes up to the top of the screen, so nothing should be blurred there.
+    @ViewBuilder func withoutTopEdgeEffect() -> some View {
+        if #available(iOS 26, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
     }
 }
 

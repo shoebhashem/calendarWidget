@@ -229,14 +229,14 @@ private struct WidgetBody: View {
                             Text(entry.title).figtree(15, weight: 700)
                         }
                         .foregroundStyle(colors.text)
-                        Text(entry.dayAndDetails).figtree(12).foregroundStyle(colors.muted)
+                        Text(entry.dayAndDetails).figtree(12).minimumScaleFactor(0.85).foregroundStyle(colors.muted)
                     }
                     .lineLimit(1)
                     Spacer(minLength: 0)
                 }
                 .frame(height: WidgetLayout.rowHeight)
-                // The add button lies over the right side.
-                .padding(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 60))
+                // The add button lies over the right side of the last one.
+                .padding(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: entry.id == content.rows.last?.id ? 60 : 14))
                 .contentShape(Rectangle())
             }
         }

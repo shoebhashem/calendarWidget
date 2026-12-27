@@ -101,7 +101,7 @@ final class TimelineScrollView: UIScrollView, UIScrollViewDelegate {
         if bounds.size != drawnSize {
             drawnSize = bounds.size
             version += 1
-            removeTiles()
+            tiles.values.forEach { $0.view.frame.size.height = bounds.height }
             measure()
         }
         drawVisible()

@@ -34,12 +34,14 @@ final class DaysightTests: XCTestCase {
         try await Daysight.shared.saveBirthday(id: "leo", name: "Leo", month: 6, day: 12, birthYear: "")
         guard Daysight.shared.calendarAccess else { return }
         await model.reload()
+        // They stay in the simulator's calendar.
+        if model.state?.upcoming(filter: .own, now: Date(), fontScale: 1).isEmpty == false { return }
         let key = try XCTUnwrap(model.state?.calendarsForNewEvents.first?.key)
         let samples: [(String, Double, Double, Bool)] = [
             ("Dentist", 3.4, 1, false), ("Lunch with Sam", 22, 1, false), ("Football practice", 23, 1.5, false),
             ("Flight to Rome", 70, 3, false), ("Trip to Rome", 72, 72, true), ("Concert", 300, 2, false),
         ]
-        for (title, hours, length, allDay) in samples where model.state?.upcoming(filter: .own, now: Date(), fontScale: 1).months.isEmpty != false {
+        for (title, hours, length, allDay) in samples {
             let start = Date(timeIntervalSinceNow: hours * 3600)
             try await Daysight.shared.addEvent(
                 calendarKey: key, title: title, location: "", start: start, end: start.addingTimeInterval(length * 3600), allDay: allDay

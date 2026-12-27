@@ -32,7 +32,7 @@ struct AppView: View {
 
 private extension View {
     func themed(_ colors: ThemeColors, _ model: AppModel) -> some View {
-        tint(colors.primary).foregroundStyle(colors.text).type(.body).environment(model).environment(\.colors, colors)
+        tint(colors.primary).type(.body).environment(model).environment(\.colors, colors)
     }
 }
 
