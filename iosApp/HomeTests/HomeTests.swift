@@ -51,15 +51,16 @@ final class HomeTests: XCTestCase {
         let forward = home.buttons["Forward in time"]
         guard forward.waitForExistence(timeout: 10) else { return XCTFail("No widget") }
         forward.tap()
-        for _ in 0..<4 { shot("sliding") }
-        sleep(3)
+        for _ in 0..<12 { shot("sliding"); usleep(150_000) }
+        sleep(6)
         shot("moved")
         forward.tap()
-        sleep(3)
+        sleep(9)
         shot("moved-2")
         _ = tap(home.buttons["Hide the list"], "no-list")
+        sleep(8)
         _ = tap(home.buttons["Show the list"], "list")
-        sleep(80)
+        for _ in 0..<6 { sleep(18); shot("waiting") }
         shot("returned")
         let add = home.descendants(matching: .any)["Add a date"].firstMatch
         if tap(add, "add") {

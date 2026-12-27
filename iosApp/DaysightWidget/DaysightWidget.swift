@@ -6,7 +6,7 @@ import WidgetKit
 struct DaysightWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "upcoming", provider: Provider()) { moment in
-            WidgetView(moment: moment).containerBackground(for: .widget) { Color(ThemeItem.companion.named(name: nil).night) }
+            WidgetView(moment: moment).containerBackground(for: .widget) { WidgetBackground(theme: moment.content?.theme) }
         }
         .configurationDisplayName("widget_name")
         .description("widget_description")
@@ -30,6 +30,7 @@ struct Provider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetMoment>) -> Void) {
         Task {
+            let started = Date()
             let source = WidgetSource()
             let step = WidgetMemory(context.family).step
             var date = Date.now
@@ -39,11 +40,13 @@ struct Provider: TimelineProvider {
                 // The widget returns to now when they stop using it.
                 date += WidgetMemory.lookAhead
             }
-            for _ in 0..<Self.moments {
+            // After a tap on an arrow they are waiting, so only what comes right after it is drawn too.
+            for _ in 0..<(step > 0 ? 1 : Self.moments) {
                 let moment = await draw(source, at: date, step: 0, in: context)
                 moments.append(moment)
                 date = max(moment.content?.nextChange ?? date + 15 * 60, date + 60)
             }
+            NSLog("DSW made \(moments.map { "\($0.date) step \($0.content?.step ?? -1) list \($0.layout.list)" }) in \(Date().timeIntervalSince(started))")
             completion(Timeline(entries: moments, policy: .after(date)))
         }
     }

@@ -54,6 +54,16 @@ struct WidgetLayout {
     }
 }
 
+/// Below the bar and the list. The sky has its own.
+struct WidgetBackground: View {
+    @Environment(\.colorScheme) private var scheme
+    let theme: ThemeItem?
+
+    var body: some View {
+        ThemeColors(theme ?? ThemeItem.companion.named(name: nil), scheme).background
+    }
+}
+
 struct WidgetView: View {
     @Environment(\.colorScheme) private var scheme
     let moment: WidgetMoment

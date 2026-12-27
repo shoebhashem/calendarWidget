@@ -59,6 +59,7 @@ jobs:
       - name: TEMPORARY pictures in the log
         if: always()
         run: |
+          xcrun simctl spawn "$DEVICE" log show --last 12m --style compact --predicate 'eventMessage CONTAINS "DSW" OR (process == "chronod" AND eventMessage CONTAINS "daysight")' | cut -c1-400 | tail -n 400 || true
           cd build/ios-screenshots || exit 0
           for f in *.png; do
             sips -s format jpeg -s formatOptions 60 -Z 900 "$f" --out "/tmp/$f.jpg" >/dev/null

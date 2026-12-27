@@ -29,6 +29,10 @@ struct UpcomingScreen: View {
             .ignoresSafeArea(edges: .top)
             .withoutTopEdgeEffect()
             .overlay(alignment: .bottomTrailing) { addButton }
+            .overlay(alignment: .top) {
+                // Keeps the list from running into the clock.
+                if !model.skyInView { colors.background.frame(height: statusBar).ignoresSafeArea(edges: .top) }
+            }
         }
         .background(colors.background)
         // The keyboard of a sheet is no reason to make the sky smaller.
