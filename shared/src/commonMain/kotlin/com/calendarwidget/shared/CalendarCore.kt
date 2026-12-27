@@ -23,6 +23,7 @@ import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -30,6 +31,16 @@ import kotlin.uuid.Uuid
 private val HORIZON = 366.days
 
 private val FORECAST_LIFETIME = 3.hours
+
+/** Reads phone calendars fresh; shared dates come from the last sync, so this works offline. */
+suspend fun upcoming(device: DeviceCalendars, store: LocalStore, now: Instant): List<CalendarEntry> {
+    val local = store.get()
+    val calendars = if (device.hasPermission()) device.calendars().filter(local::isEnabled) else emptyList()
+    val events =
+        if (calendars.isEmpty()) emptyList()
+        else device.events(calendars.mapTo(mutableSetOf()) { it.key }, now - 1.days, now + HORIZON)
+    return buildUpcoming(now, TimeZone.currentSystemDefault(), calendars, events, local.birthdays, local.shared)
+}
 
 /** Entry point to the shared logic for both apps and their widgets. */
 class CalendarCore(
@@ -42,18 +53,7 @@ class CalendarCore(
 ) {
     private val sync = SharingSync(sharing, device, store, clock)
 
-    /** Reads phone calendars fresh; shared dates come from the last sync, so this works offline. */
-    suspend fun upcoming(): List<CalendarEntry> {
-        val local = store.get()
-        val now = clock.now()
-        val calendars =
-            if (device.hasPermission()) device.calendars().filter(local::isEnabled)
-            else emptyList()
-        val events =
-            if (calendars.isEmpty()) emptyList()
-            else device.events(calendars.mapTo(mutableSetOf()) { it.key }, now - 1.days, now + HORIZON)
-        return buildUpcoming(now, TimeZone.currentSystemDefault(), calendars, events, local.birthdays, local.shared)
-    }
+    suspend fun upcoming(): List<CalendarEntry> = upcoming(device, store, clock.now())
 
     suspend fun addEvent(event: NewEvent) {
         device.addEvent(event)

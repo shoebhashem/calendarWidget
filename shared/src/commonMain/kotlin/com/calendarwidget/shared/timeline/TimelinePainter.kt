@@ -42,6 +42,9 @@ data class TimelineStyle(
         val App = TimelineStyle(hourWidth = 16f, landHeight = 104f, lanes = 2)
         val Widget = TimelineStyle(hourWidth = 11f, landHeight = 80f, lanes = 3, cardGap = 24f, live = false)
         val LowWidget = TimelineStyle(hourWidth = 11f, landHeight = 46f, compact = true, lanes = 2, cardGap = 10f, live = false)
+
+        /** For the iPhone's widgets, which can be lower than Android's. */
+        val SmallWidget = TimelineStyle(hourWidth = 11f, landHeight = 42f, compact = true, lanes = 1, cardGap = 6f, live = false)
     }
 }
 

@@ -1,0 +1,535 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		84F6A5ECDD40CB8968FE1F9A /* Daysight figtree.ttf */ = {
+			isa = PBXBuildFile;
+			fileRef = C8017AE723E0DC30C8DB571F;
+		};
+		42BFB6D8108010DD77A8518F /* embedded widget */ = {
+			isa = PBXBuildFile;
+			fileRef = BDF9ED3FC96847858FA5866B;
+			settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+		CA13AF509BAE0216F6260941 /* DaysightWidget figtree.ttf */ = {
+			isa = PBXBuildFile;
+			fileRef = C8017AE723E0DC30C8DB571F;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		21D5E11D7015A52BCC064096 /* proxy DaysightWidget */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 3208E9938159ABF45DBD52D6;
+			remoteInfo = DaysightWidget;
+		};
+		D4BC3F8919DEEB055417440A /* proxy Daysight */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 2FCD179C787E59AF4A24CDF6;
+			remoteInfo = Daysight;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B25A8A3F45B9BE092411DADD /* Embed widget */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				42BFB6D8108010DD77A8518F /* embedded widget */,
+			);
+			name = "Embed widget";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		FA535FFB25E1FD20341652F9 /* Config */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Config;
+			sourceTree = "<group>";
+		};
+		C8017AE723E0DC30C8DB571F /* figtree.ttf */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = file;
+			name = figtree.ttf;
+			path = ../androidApp/src/main/res/font/figtree.ttf;
+			sourceTree = SOURCE_ROOT;
+		};
+		778A31EE108140516FC608EF /* Daysight.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Daysight.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		BDF9ED3FC96847858FA5866B /* DaysightWidget.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = DaysightWidget.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		0C4D43C1F97143C7E000AABC /* DaysightTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = DaysightTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		DFBAE8D9548E69AED3E2A3E7 /* folder Daysight */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Daysight;
+			sourceTree = "<group>";
+		};
+		7F4CB159939A8912DED0765A /* folder DaysightWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DaysightWidget;
+			sourceTree = "<group>";
+		};
+		E2D679D20190966319681302 /* folder Common */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Common;
+			sourceTree = "<group>";
+		};
+		D64AD554C8A1C6C4EC82FEB8 /* folder DaysightTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DaysightTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D169E0DF2300055B06D3E273 /* Daysight Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		932AD776269215357DB94913 /* DaysightWidget Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		56A7250CA78F9CBD0025AE0A /* DaysightTests Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		068F80C7519D0528FB08E821 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				778A31EE108140516FC608EF /* Daysight.app */,
+				BDF9ED3FC96847858FA5866B /* DaysightWidget.appex */,
+				0C4D43C1F97143C7E000AABC /* DaysightTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		50A0C24BC240259233E3471D /* main group */ = {
+			isa = PBXGroup;
+			children = (
+				DFBAE8D9548E69AED3E2A3E7 /* folder Daysight */,
+				7F4CB159939A8912DED0765A /* folder DaysightWidget */,
+				E2D679D20190966319681302 /* folder Common */,
+				D64AD554C8A1C6C4EC82FEB8 /* folder DaysightTests */,
+				FA535FFB25E1FD20341652F9 /* Config */,
+				C8017AE723E0DC30C8DB571F /* figtree.ttf */,
+				068F80C7519D0528FB08E821 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		2FCD179C787E59AF4A24CDF6 /* target Daysight */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C70C5C3F5793009DC9DCFE1D;
+			buildPhases = (
+				D174076FA7E5404B2E6151B0 /* Daysight Kotlin */,
+				BB13765DF2E1685C480A4854 /* Daysight Sources */,
+				D169E0DF2300055B06D3E273 /* Daysight Frameworks */,
+				E7F261851689EC2BA8A68B89 /* Daysight Resources */,
+				B25A8A3F45B9BE092411DADD /* Embed widget */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3CE6F01743952447FC11999F /* needs DaysightWidget */,
+			);
+			fileSystemSynchronizedGroups = (
+				DFBAE8D9548E69AED3E2A3E7 /* folder Daysight */,
+				E2D679D20190966319681302 /* folder Common */,
+			);
+			name = Daysight;
+			productName = Daysight;
+			productReference = 778A31EE108140516FC608EF;
+			productType = "com.apple.product-type.application";
+		};
+		3208E9938159ABF45DBD52D6 /* target DaysightWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 91F37B25E44015884F4E7BD2;
+			buildPhases = (
+				52FF1F6F2C89BB12B0545C73 /* DaysightWidget Kotlin */,
+				3DE6DEFD090D76D0D7B6121C /* DaysightWidget Sources */,
+				932AD776269215357DB94913 /* DaysightWidget Frameworks */,
+				3B584B47948E0B406DC2E8CE /* DaysightWidget Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7F4CB159939A8912DED0765A /* folder DaysightWidget */,
+				E2D679D20190966319681302 /* folder Common */,
+			);
+			name = DaysightWidget;
+			productName = DaysightWidget;
+			productReference = BDF9ED3FC96847858FA5866B;
+			productType = "com.apple.product-type.app-extension";
+		};
+		07FF5C447FA80D94868C2B48 /* target DaysightTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 84E26FC3DFDBF259329A3DEA;
+			buildPhases = (
+				EFFBBAE9C398A1761025C863 /* DaysightTests Sources */,
+				56A7250CA78F9CBD0025AE0A /* DaysightTests Frameworks */,
+				BBD9C703AE4E23CFE2C94C79 /* DaysightTests Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CB9F7B60C0AB344D16946797 /* needs Daysight */,
+			);
+			fileSystemSynchronizedGroups = (
+				D64AD554C8A1C6C4EC82FEB8 /* folder DaysightTests */,
+			);
+			name = DaysightTests;
+			productName = DaysightTests;
+			productReference = 0C4D43C1F97143C7E000AABC;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					07FF5C447FA80D94868C2B48 = {
+						TestTargetID = 2FCD179C787E59AF4A24CDF6;
+					};
+				};
+			};
+			buildConfigurationList = C46B38853C08B407E53E88D9;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				sv,
+				Base,
+			);
+			mainGroup = 50A0C24BC240259233E3471D;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 068F80C7519D0528FB08E821;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				2FCD179C787E59AF4A24CDF6 /* target Daysight */,
+				3208E9938159ABF45DBD52D6 /* target DaysightWidget */,
+				07FF5C447FA80D94868C2B48 /* target DaysightTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E7F261851689EC2BA8A68B89 /* Daysight Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				84F6A5ECDD40CB8968FE1F9A /* Daysight figtree.ttf */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3B584B47948E0B406DC2E8CE /* DaysightWidget Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA13AF509BAE0216F6260941 /* DaysightWidget figtree.ttf */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBD9C703AE4E23CFE2C94C79 /* DaysightTests Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		D174076FA7E5404B2E6151B0 /* Daysight Kotlin */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build the shared Kotlin code";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+		52FF1F6F2C89BB12B0545C73 /* DaysightWidget Kotlin */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build the shared Kotlin code";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BB13765DF2E1685C480A4854 /* Daysight Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3DE6DEFD090D76D0D7B6121C /* DaysightWidget Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EFFBBAE9C398A1761025C863 /* DaysightTests Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3CE6F01743952447FC11999F /* needs DaysightWidget */ = {
+			isa = PBXTargetDependency;
+			target = 3208E9938159ABF45DBD52D6;
+			targetProxy = 21D5E11D7015A52BCC064096;
+		};
+		CB9F7B60C0AB344D16946797 /* needs Daysight */ = {
+			isa = PBXTargetDependency;
+			target = 2FCD179C787E59AF4A24CDF6;
+			targetProxy = D4BC3F8919DEEB055417440A;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4A82E8A0F3530FA707F49670 /* project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				FRAMEWORK_SEARCH_PATHS = "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)";
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		1A0FDD1B8F0357F6959505AB /* project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				FRAMEWORK_SEARCH_PATHS = "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)";
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VERSIONING_SYSTEM = "apple-generic";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5AC0A93355824A4810C26239 /* Daysight Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Daysight.entitlements;
+				INFOPLIST_FILE = Config/App.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -framework Shared";
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight;
+				PRODUCT_MODULE_NAME = DaysightApp;
+			};
+			name = Debug;
+		};
+		7ACDB79199BD42BC55EE62B3 /* Daysight Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Daysight.entitlements;
+				INFOPLIST_FILE = Config/App.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -framework Shared";
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight;
+				PRODUCT_MODULE_NAME = DaysightApp;
+			};
+			name = Release;
+		};
+		D77ADF28449DF3CDA79C313D /* DaysightWidget Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Daysight.entitlements;
+				INFOPLIST_FILE = Config/Widget.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -framework Shared";
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight.widget;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		B958BF39605EF6400A412780 /* DaysightWidget Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Daysight.entitlements;
+				INFOPLIST_FILE = Config/Widget.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -framework Shared";
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight.widget;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		A6D254E0B0B91760E8EFA071 /* DaysightTests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-autolink-framework -Xfrontend Shared";
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Daysight.app/Daysight";
+			};
+			name = Debug;
+		};
+		84C3202939489956B5E27BA9 /* DaysightTests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-autolink-framework -Xfrontend Shared";
+				PRODUCT_BUNDLE_IDENTIFIER = com.calendarwidget.daysight.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Daysight.app/Daysight";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C46B38853C08B407E53E88D9 /* project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A82E8A0F3530FA707F49670 /* project Debug */,
+				1A0FDD1B8F0357F6959505AB /* project Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C70C5C3F5793009DC9DCFE1D /* Daysight configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5AC0A93355824A4810C26239 /* Daysight Debug */,
+				7ACDB79199BD42BC55EE62B3 /* Daysight Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		91F37B25E44015884F4E7BD2 /* DaysightWidget configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D77ADF28449DF3CDA79C313D /* DaysightWidget Debug */,
+				B958BF39605EF6400A412780 /* DaysightWidget Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		84E26FC3DFDBF259329A3DEA /* DaysightTests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A6D254E0B0B91760E8EFA071 /* DaysightTests Debug */,
+				84C3202939489956B5E27BA9 /* DaysightTests Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* project */;
+}
