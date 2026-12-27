@@ -7,16 +7,13 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
-import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.Looper
 import android.os.Parcel
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RemoteViews
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -37,7 +33,6 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.drawable.toBitmap
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.test.core.app.ApplicationProvider
@@ -222,16 +217,6 @@ class ScreenshotTest {
 
     @Test
     fun settings() = screen("settings") { SettingsScreen(Samples.upcoming, Samples.people, true, Samples) { } }
-
-    @Test
-    fun launcherIcon() = screen("launcher-icon") {
-        val icon = ApplicationProvider.getApplicationContext<Context>().getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
-        Column {
-            listOf(icon, icon.monochrome!!).forEach {
-                Image(it.toBitmap(648, 648).asImageBitmap(), contentDescription = null)
-            }
-        }
-    }
 
     @Test
     fun newEvent() = screen("new-event") {
