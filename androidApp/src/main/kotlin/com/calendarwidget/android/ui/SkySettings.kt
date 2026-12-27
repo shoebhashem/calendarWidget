@@ -43,8 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.calendarwidget.android.R
-import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.color
 import com.calendarwidget.shared.sky.Place
+import com.calendarwidget.shared.timeline.SkyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -64,11 +65,11 @@ fun ThemePicker(selected: SkyTheme, onSelect: (SkyTheme) -> Unit) {
                         .fillMaxWidth()
                         .height(76.dp)
                         .clip(shape)
-                        .background(Brush.verticalGradient(listOf(theme.twilight.top, theme.twilight.horizon, theme.golden.horizon)))
+                        .background(Brush.verticalGradient(listOf(theme.twilight.top, theme.twilight.horizon, theme.golden.horizon).map { it.color }))
                         .then(if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
                 ) {
-                    Box(Modifier.align(Alignment.Center).padding(top = 14.dp).size(24.dp).background(theme.sun, CircleShape))
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp).background(theme.day.land))
+                    Box(Modifier.align(Alignment.Center).padding(top = 14.dp).size(24.dp).background(theme.sun.color, CircleShape))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp).background(theme.day.land.color))
                 }
                 Text(
                     text = stringResource(theme.label),
@@ -80,6 +81,14 @@ fun ThemePicker(selected: SkyTheme, onSelect: (SkyTheme) -> Unit) {
         }
     }
 }
+
+private val SkyTheme.label: Int
+    get() = when (this) {
+        SkyTheme.DAWN -> R.string.theme_dawn
+        SkyTheme.AURORA -> R.string.theme_aurora
+        SkyTheme.EMBER -> R.string.theme_ember
+        SkyTheme.PAPER -> R.string.theme_paper
+    }
 
 /** Where the timeline's sun and weather are for. */
 @Composable

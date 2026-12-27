@@ -19,7 +19,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.calendarwidget.android.R
-import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.color
+import com.calendarwidget.shared.timeline.SkyTheme
 
 val LocalSkyTheme = staticCompositionLocalOf { SkyTheme.DAWN }
 
@@ -43,7 +44,7 @@ private val AppTypography = Typography().run {
 
 /** Light surfaces with a hint of the theme's main colour. */
 fun lightColors(theme: SkyTheme): ColorScheme {
-    val primary = theme.primary
+    val primary = theme.primary.color
     fun tint(amount: Float) = lerp(Color.White, primary, amount)
     val ink = lerp(Color(0xFF15161A), primary, 0.12f)
     val muted = lerp(Color(0xFF5A5C63), primary, 0.12f)
@@ -74,12 +75,12 @@ fun lightColors(theme: SkyTheme): ColorScheme {
 }
 
 fun darkColors(theme: SkyTheme): ColorScheme {
-    val primary = theme.primaryDark
+    val primary = theme.primaryDark.color
     fun tint(amount: Float) = lerp(Color(0xFF0E0F13), primary, amount)
     val muted = lerp(Color(0xFFB2B4BB), primary, 0.12f)
     return darkColorScheme(
         primary = primary,
-        onPrimary = lerp(theme.primary, Color.Black, 0.65f),
+        onPrimary = lerp(theme.primary.color, Color.Black, 0.65f),
         primaryContainer = tint(0.28f),
         onPrimaryContainer = lerp(primary, Color.White, 0.4f),
         secondary = muted,

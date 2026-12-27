@@ -34,8 +34,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.calendarwidget.android.R
-import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.shared.sky.Place
+import com.calendarwidget.shared.timeline.SkyTheme
 import java.net.URLEncoder
 
 interface SettingsActions {

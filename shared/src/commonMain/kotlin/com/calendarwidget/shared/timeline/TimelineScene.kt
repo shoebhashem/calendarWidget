@@ -1,4 +1,4 @@
-package com.calendarwidget.android.timeline
+package com.calendarwidget.shared.timeline
 
 import com.calendarwidget.shared.calendar.startsAt
 import com.calendarwidget.shared.model.CalendarEntry
@@ -8,6 +8,8 @@ import com.calendarwidget.shared.sky.Place
 import com.calendarwidget.shared.sky.SunTimes
 import com.calendarwidget.shared.sky.sunAltitude
 import com.calendarwidget.shared.sky.sunTimes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -18,8 +20,6 @@ import kotlinx.datetime.offsetAt
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 /** The timeline reaches as far as the upcoming list. */
 const val TIMELINE_DAYS = 366
@@ -214,8 +214,13 @@ class TimelineLayout(data: TimelineData, private val hourWidth: Float, sizes: Ca
     }
 
     private fun indexIn(edges: FloatArray, value: Float): Int {
-        val found = edges.binarySearch(value)
-        return (if (found >= 0) found else -found - 2).coerceIn(0, edges.lastIndex - 1)
+        var low = 0
+        var high = edges.lastIndex
+        while (high - low > 1) {
+            val middle = (low + high) / 2
+            if (edges[middle] <= value) low = middle else high = middle
+        }
+        return low
     }
 
     /** Hours before today are as wide as in an empty day. */

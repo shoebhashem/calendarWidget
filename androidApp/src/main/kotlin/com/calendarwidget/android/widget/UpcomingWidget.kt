@@ -71,16 +71,14 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import com.calendarwidget.android.EntryText
+import com.calendarwidget.android.AndroidEntryText
 import com.calendarwidget.android.MainActivity
 import com.calendarwidget.android.QuickAddActivity
 import com.calendarwidget.android.R
 import com.calendarwidget.android.calendarCore
 import com.calendarwidget.android.entryIcon
 import com.calendarwidget.android.sync.RefreshWorker
-import com.calendarwidget.android.theme.SkyTheme
-import com.calendarwidget.android.timeline.TimelineData
-import com.calendarwidget.android.timeline.TimelineStyle
+import com.calendarwidget.android.timeline.color
 import com.calendarwidget.android.ui.darkColors
 import com.calendarwidget.android.ui.filterLabel
 import com.calendarwidget.android.ui.lightColors
@@ -92,6 +90,10 @@ import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.sky.Forecast
 import com.calendarwidget.shared.sky.Place
+import com.calendarwidget.shared.timeline.EntryText
+import com.calendarwidget.shared.timeline.SkyTheme
+import com.calendarwidget.shared.timeline.TimelineData
+import com.calendarwidget.shared.timeline.TimelineStyle
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -194,10 +196,10 @@ private class WidgetLayout(val size: DpSize, view: WidgetView) {
     val bar = skyHeight < size.height
     val style = if (skyHeight < LOW || narrow) TimelineStyle.LowWidget else TimelineStyle.Widget
 
-    fun strip(context: Context, data: WidgetData, entries: List<CalendarEntry>): TimelineStrip {
+    fun strip(context: Context, data: WidgetData, entries: List<CalendarEntry>): TimelineWindow {
         val shown = if (narrow) emptyList() else entries.take(MAX_ON_TIMELINE)
         val timeline = TimelineData(data.now, data.zone, shown, data.place, data.forecast)
-        return TimelineStrip.get(context, StripKey(timeline, data.theme, style, size.width, skyHeight, HEADER_HEIGHT))
+        return TimelineWindow.get(context, WindowKey(timeline, data.theme, style, size.width, skyHeight, HEADER_HEIGHT))
     }
 }
 
@@ -399,7 +401,7 @@ private class WidgetColors(theme: SkyTheme) {
 @Composable
 private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
     val context = LocalContext.current
-    val text = EntryText(context)
+    val text = AndroidEntryText(context)
     val layout = remember(size, view) { WidgetLayout(size, view) }
     val skyHeight = layout.skyHeight
     val colors = WidgetColors(data.theme)
@@ -429,7 +431,7 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
         // In the corner that a thumb reaches most easily.
         val inBar = layout.bar && !layout.list
         Box(GlanceModifier.padding(if (inBar) SMALL_ADD_MARGIN else ADD_MARGIN)) {
-            val primary = ColorProvider(data.theme.primary, data.theme.primary)
+            val primary = data.theme.primary.color.let { ColorProvider(it, it) }
             val size = if (layout.narrow) 40.dp else if (inBar) SMALL_ADD_SIZE else ADD_SIZE
             if (layout.bar) AddButton(size, colors.accent, colors.background) else AddButton(size, White, primary)
         }
@@ -439,7 +441,7 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
 @Composable
 private fun Sky(
     data: WidgetData,
-    strip: TimelineStrip,
+    strip: TimelineWindow,
     next: CalendarEntry?,
     view: WidgetView,
     text: EntryText,
@@ -449,7 +451,7 @@ private fun Sky(
     val narrow = layout.narrow
     val size = DpSize(layout.size.width, layout.skyHeight)
     val open = next?.let { openEntry(it) } ?: quickAdd()
-    Box(GlanceModifier.fillMaxWidth().height(size.height).background(data.theme.night.top)) {
+    Box(GlanceModifier.fillMaxWidth().height(size.height).background(data.theme.night.top.color)) {
         val timeline = remember(strip, view) { strip.views(context, view.step, view.moved) }
         AndroidRemoteViews(timeline, GlanceModifier.fillMaxSize())
         Column(GlanceModifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, end = 8.dp)) {
@@ -514,7 +516,7 @@ private fun AddButton(size: Dp, background: androidx.glance.unit.ColorProvider, 
 @Composable
 private fun Arrow(
     by: Int,
-    strip: TimelineStrip,
+    strip: TimelineWindow,
     view: WidgetView,
     size: Dp,
     background: androidx.glance.unit.ColorProvider,
@@ -585,7 +587,7 @@ private fun RoundButton(
 
 /** The arrows in the middle, between what belongs to the list: the filter, and the button that opens or closes it. */
 @Composable
-private fun Bar(strip: TimelineStrip?, view: WidgetView, list: Boolean, colors: WidgetColors) {
+private fun Bar(strip: TimelineWindow?, view: WidgetView, list: Boolean, colors: WidgetColors) {
     val context = LocalContext.current
     Row(
         GlanceModifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 8.dp),
@@ -670,7 +672,7 @@ private fun EntryRow(entry: CalendarEntry, data: WidgetData, text: EntryText, co
 private fun CountdownTile(entry: CalendarEntry, data: WidgetData, text: EntryText) {
     val left = text.timeLeft(entry, data.now, data.zone, live = false)
     Column(
-        GlanceModifier.width(58.dp).height(44.dp).cornerRadius(12.dp).background(data.theme.color(entry)),
+        GlanceModifier.width(58.dp).height(44.dp).cornerRadius(12.dp).background(data.theme.color(entry).color),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

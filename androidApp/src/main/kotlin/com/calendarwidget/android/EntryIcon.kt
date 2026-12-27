@@ -6,7 +6,10 @@ import com.calendarwidget.shared.model.EntryCategory
 import com.calendarwidget.shared.model.category
 
 @DrawableRes
-fun entryIcon(entry: CalendarEntry): Int = when (entry.category) {
+fun entryIcon(entry: CalendarEntry): Int = entryIcon(entry.category)
+
+@DrawableRes
+fun entryIcon(category: EntryCategory): Int = when (category) {
     EntryCategory.BIRTHDAY -> R.drawable.ic_cake
     EntryCategory.BUSY -> R.drawable.ic_lock
     EntryCategory.DENTIST -> R.drawable.ic_tooth

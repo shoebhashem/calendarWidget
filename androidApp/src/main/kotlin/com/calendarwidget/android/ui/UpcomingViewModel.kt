@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.calendarwidget.android.calendarCore
 import com.calendarwidget.android.data.PhoneLocation
 import com.calendarwidget.android.sync.RefreshWorker
-import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.widget.UpcomingWidget
 import com.calendarwidget.shared.calendar.NewEvent
 import com.calendarwidget.shared.calendar.PhoneCalendar
@@ -18,6 +17,13 @@ import com.calendarwidget.shared.model.Birthday
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.sky.Place
+import com.calendarwidget.shared.timeline.SkyTheme
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,12 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /** Switching between apps shouldn't cause a full sync every time. */
 private val MIN_SYNC_INTERVAL = 5.minutes

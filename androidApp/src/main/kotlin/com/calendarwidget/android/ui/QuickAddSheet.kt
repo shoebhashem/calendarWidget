@@ -54,15 +54,20 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.calendarwidget.android.EntryText
 import com.calendarwidget.android.R
 import com.calendarwidget.android.entryIcon
-import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.shared.calendar.PhoneCalendar
 import com.calendarwidget.shared.calendar.QuickAdd
 import com.calendarwidget.shared.calendar.parseQuickAdd
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryKind
+import com.calendarwidget.shared.timeline.EntryText
+import com.calendarwidget.shared.timeline.SkyTheme
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.temporal.TemporalAdjusters
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toJavaLocalDate
@@ -70,11 +75,6 @@ import kotlinx.datetime.toJavaLocalTime
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinLocalDateTime
 import kotlinx.datetime.toKotlinLocalTime
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.temporal.TemporalAdjusters
 
 data class QuickAddState(
     val theme: SkyTheme = SkyTheme.DAWN,
