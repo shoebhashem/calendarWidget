@@ -30,11 +30,13 @@ jobs:
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$"))][-1].udid')
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
+      - name: Build the shared Kotlin code
+        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
       - name: Build
+        timeout-minutes: 25
         run: |
-          set -o pipefail
           xcodebuild build-for-testing -project iosApp/Daysight.xcodeproj -scheme Daysight \
-            -destination "id=$DEVICE" -derivedDataPath build/ios | tee build.log | grep -E '(error|warning: .*\.swift|note: .*\.swift):|\*\* ' || { tail -n 60 build.log; exit 1; }
+            -destination "id=$DEVICE" -derivedDataPath build/ios
       - name: Test
         env:
           # Reaches the tests as SCREENSHOTS.

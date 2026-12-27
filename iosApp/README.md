@@ -1,14 +1,24 @@
-# iosApp (placeholder)
+# The iPhone app
 
-The SwiftUI app goes here. It is not created yet because it needs a Mac with Xcode.
+SwiftUI and WidgetKit on top of the shared Kotlin code. Open `Daysight.xcodeproj` in Xcode 27 or
+later. Building runs Gradle for the Kotlin part, so it also needs JDK 17+.
 
-When we start on iOS:
+```
+Common/           Used by both the app and the widget: the widget's look, its buttons, texts and icons
+Daysight/         The app: AppModel holds what the screens show
+DaysightWidget/   Decides when the widget is drawn anew
+DaysightTests/    Runs in the app on a simulator and takes pictures of the screens and widgets
+Config/           Info.plists, entitlements and the settings for the upload
+```
 
-1. Create an Xcode project named `iosApp` in this folder (SwiftUI, iOS).
-2. Add a build phase that runs `./gradlew :shared:embedAndSignAppleFrameworkForXcode`
-   so Xcode builds the Kotlin code into the `Shared` framework.
-3. `import Shared` in Swift to use the shared models and logic.
-4. Add the WidgetKit extension for the home screen widget.
+Files that are added to these folders become part of the project by themselves.
 
-The iOS targets (`iosArm64`, `iosSimulatorArm64`) are already declared in `shared/build.gradle.kts`,
-and iOS-specific code (EventKit calendar access) goes in `shared/src/iosMain`.
+- `shared/src/iosMain` holds the iPhone's own Kotlin code: `Daysight` is what Swift calls, and there
+  are EventKit, storage and drawing with Core Graphics. `./gradlew :shared:compileKotlinIosArm64`
+  checks it without a Mac.
+- The app and the widget share a file and settings through an app group. Only the app writes the file.
+- `Localizable.strings` has the same keys as Android's `strings.xml`. Placeholders are written `%@`,
+  and plurals are two keys that end in `_one` and `_other`.
+- Widgets on iPhone can't be swiped or scrolled. The arrows move the timeline by half its width,
+  and it returns to now a little over a minute after the last tap.
+- Sign-in opens a web page and returns to `calendarwidget://auth`, as on Android.
