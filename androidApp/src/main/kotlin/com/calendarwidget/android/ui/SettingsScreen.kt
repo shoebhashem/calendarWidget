@@ -62,6 +62,7 @@ fun SettingsScreen(
 ) {
     Scaffold(bottomBar = bottomBar) { padding ->
         ScrollingColumn(padding) {
+            AppLogo(Modifier.padding(top = 24.dp))
             SectionTitle(stringResource(R.string.settings_theme))
             ThemePicker(upcoming.theme, actions::setTheme)
             PlaceSection(upcoming, actions)

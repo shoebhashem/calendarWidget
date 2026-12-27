@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- The launcher icon as a rounded tile, for use inside the app. -->
+    <path android:pathData="M19,0h34a19,19 0 0 1 19,19v34a19,19 0 0 1 -19,19h-34a19,19 0 0 1 -19,-19v-34a19,19 0 0 1 19,-19z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="-18" android:startY="-18" android:endX="90" android:endY="90">
+                <item android:offset="0.1" android:color="#4C5BDB" />
+                <item android:offset="0.9" android:color="#343FA6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:translateX="-18" android:translateY="-18">
+        <path android:strokeColor="#FFC94D" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M74,53V66a9,9 0 0 1 -9,9H56" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M45,75H43a9,9 0 0 1 -9,-9V46a9,9 0 0 1 9,-9H65a9,9 0 0 1 6.36,2.64" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round" android:pathData="M45.75,29.75V37M62.25,29.75V37" />
+        <path android:fillColor="#FFC94D" android:pathData="M55,53h5a4,4 0 0 1 4,4v5a4,4 0 0 1 -4,4h-5a4,4 0 0 1 -4,-4v-5a4,4 0 0 1 4,-4z" />
+    </group>
+</vector>

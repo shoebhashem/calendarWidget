@@ -3,9 +3,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- A tear-off calendar page: binding, page, next date and the ones after it. -->
-    <path android:fillColor="#FFFFFF" android:pathData="M36,38h36a4,4 0 0 1 4,4v30a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-30a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M42,30h4v6h-4zM62,30h4v6h-4z" />
-    <path android:fillColor="#D2341B" android:pathData="M38,45h16v16h-16z" />
-    <path android:fillColor="#D2341B" android:pathData="M59,45h11v4h-11zM59,53h11v4h-11zM38,66h32v4h-32z" />
+    <!-- A calendar page. The gold part of its edge is the time left until the next date, the gold square. -->
+    <path android:strokeColor="#FFC94D" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M74,53V66a9,9 0 0 1 -9,9H56" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M45,75H43a9,9 0 0 1 -9,-9V46a9,9 0 0 1 9,-9H65a9,9 0 0 1 6.36,2.64" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round" android:pathData="M45.75,29.75V37M62.25,29.75V37" />
+    <path android:fillColor="#FFC94D" android:pathData="M55,53h5a4,4 0 0 1 4,4v5a4,4 0 0 1 -4,4h-5a4,4 0 0 1 -4,-4v-5a4,4 0 0 1 4,-4z" />
 </vector>

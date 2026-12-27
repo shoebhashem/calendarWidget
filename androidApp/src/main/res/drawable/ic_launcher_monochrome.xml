@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- ic_launcher_foreground in one colour, for themed icons. The phone sets the colour. -->
+    <path android:strokeColor="#000000" android:strokeAlpha="0.5" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M74,53V66a9,9 0 0 1 -9,9H56" />
+    <path android:strokeColor="#000000" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M45,75H43a9,9 0 0 1 -9,-9V46a9,9 0 0 1 9,-9H65a9,9 0 0 1 6.36,2.64" />
+    <path android:strokeColor="#000000" android:strokeWidth="5.5" android:strokeLineCap="round" android:pathData="M45.75,29.75V37M62.25,29.75V37" />
+    <path android:fillColor="#000000" android:pathData="M55,53h5a4,4 0 0 1 4,4v5a4,4 0 0 1 -4,4h-5a4,4 0 0 1 -4,-4v-5a4,4 0 0 1 4,-4z" />
+</vector>

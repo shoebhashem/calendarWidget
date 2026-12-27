@@ -112,6 +112,7 @@ private fun Status(state: PeopleState, onRetry: () -> Unit) {
 
 @Composable
 private fun SignIn(actions: PeopleActions) {
+    AppLogo(Modifier.padding(top = 24.dp))
     Text(
         text = stringResource(R.string.people_intro_title),
         style = MaterialTheme.typography.headlineSmall,
