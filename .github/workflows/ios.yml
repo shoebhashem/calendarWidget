@@ -24,12 +24,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - name: Start a simulator
+      - name: Pick a simulator
         run: |
           xcodebuild -version
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+( Pro)?$"))][-1].udid')
           echo "DEVICE=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device"
       - name: Build the shared Kotlin code
         run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
       - name: Build
@@ -43,7 +42,8 @@ jobs:
           TEST_RUNNER_SCREENSHOTS: ${{ github.workspace }}/build/ios-screenshots
         run: |
           mkdir -p "$TEST_RUNNER_SCREENSHOTS"
-          xcrun simctl bootstatus "$DEVICE"
+          # Only now, because starting it takes all of the machine for some minutes.
+          xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" build/ios/Build/Products/Debug-iphonesimulator/Daysight.app
           xcrun simctl privacy "$DEVICE" grant calendar com.calendarwidget.daysight
           xcodebuild test-without-building -project iosApp/Daysight.xcodeproj -scheme Daysight \
