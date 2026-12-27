@@ -30,7 +30,6 @@ struct Provider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetMoment>) -> Void) {
         Task {
-            let started = Date()
             let source = WidgetSource()
             let step = WidgetMemory(context.family).step
             var date = Date.now
@@ -46,7 +45,6 @@ struct Provider: TimelineProvider {
                 moments.append(moment)
                 date = max(moment.content?.nextChange ?? date + 15 * 60, date + 60)
             }
-            NSLog("DSW made \(moments.map { "\($0.date) step \($0.content?.step ?? -1) list \($0.layout.list)" }) in \(Date().timeIntervalSince(started))")
             completion(Timeline(entries: moments, policy: .after(date)))
         }
     }
