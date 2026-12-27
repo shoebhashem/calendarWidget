@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Calendar Widget</string>
+    <string name="app_name">Daysight</string>
     <string name="widget_name">Upcoming dates</string>
     <string name="widget_description">Your next date, a timeline with weather and sun, and the dates after it</string>
     <string name="widget_empty">Nothing coming up here. Tap to add a date.</string>
@@ -96,7 +96,7 @@
     <string name="settings_widget">Home screen widget</string>
     <string name="settings_widget_body">Shows your next date on a timeline, with the following ones in a list. Use the arrows to see what comes later. Tap + to add something.</string>
     <string name="settings_add_widget">Add to home screen</string>
-    <string name="settings_widget_manual">Touch and hold your home screen, choose Widgets and find Calendar Widget.</string>
+    <string name="settings_widget_manual">Touch and hold your home screen, choose Widgets and find Daysight.</string>
     <string name="settings_calendars">Calendars to show</string>
     <string name="settings_calendars_body">Turning a calendar off also stops sharing it.</string>
     <string name="settings_external">Follow an external calendar</string>

@@ -1,4 +1,4 @@
-# Calendar Widget
+# Daysight
 
 An Android and iOS app with a home screen widget that shows your next important dates:
 your own events, birthdays, and dates that friends and family share with you.
