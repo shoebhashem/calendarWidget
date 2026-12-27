@@ -137,6 +137,15 @@ private struct WidgetBody: View {
                 .accessibilityLabel(card.label)
             }
             header.padding(EdgeInsets(top: 9, leading: 16, bottom: 0, trailing: 10))
+            // TEMPORARY: plain timers to compare with.
+            if let start = content.next?.startsSoon, start > moment.date, layout.family == .systemLarge {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(start, style: .timer)
+                    Text(timerInterval: moment.date...start, countsDown: true)
+                    Text(start, style: .timer).figtree(17, weight: 800)
+                }
+                .font(.system(size: 17)).foregroundStyle(.yellow).frame(width: 130, alignment: .leading).offset(x: 200, y: 6)
+            }
         }
     }
 

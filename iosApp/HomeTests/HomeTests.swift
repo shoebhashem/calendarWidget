@@ -47,6 +47,7 @@ final class HomeTests: XCTestCase {
         _ = tap(home.buttons["Done"], "done")
         sleep(6)
         shot("widget")
+        for _ in 0..<8 { sleep(2); shot("tick") }
         print("HOME TREE\n\(home.debugDescription)")
         let forward = home.buttons["Forward in time"]
         guard forward.waitForExistence(timeout: 10) else { return XCTFail("No widget") }
@@ -89,5 +90,7 @@ final class HomeTests: XCTestCase {
         app.tabBars.buttons.element(boundBy: 2).tap()
         sleep(3)
         shot("swedish-settings")
+        XCUIDevice.shared.press(.home)
+        sleep(5)
     }
 }
