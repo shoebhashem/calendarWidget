@@ -79,7 +79,7 @@
     <string name="sharing_nothing">You share nothing yet</string>
     <string name="sharing_something">You share dates with them</string>
     <string name="share_with">What %1$s sees</string>
-    <string name="share_intro">Everything is off until you turn it on. Changes take effect right away.</string>
+    <string name="share_intro">Everything is off until you turn it on. Changes take effect right away. What you share is stored on our server until you stop sharing it.</string>
     <string name="share_birthdays">Birthdays</string>
     <string name="share_birthdays_body">The birthdays you added in this app</string>
     <string name="share_calendars">Your calendars</string>
@@ -127,7 +127,7 @@
     <string name="add_weather">Add weather</string>
     <string name="settings_theme">Colors</string>
     <string name="settings_place">Weather and sun</string>
-    <string name="place_none">Allow the phone\'s approximate location, or pick a town, to see the weather, sunrise and sunset on the timeline.</string>
+    <string name="place_none">Allow the phone\'s approximate location, or pick a town, to see the weather, sunrise and sunset on the timeline. The approximate place is sent to Open-Meteo to get the forecast.</string>
     <string name="place_phone">For the phone\'s approximate location. It updates when you open the app.</string>
     <string name="place_locating">Finding your location…</string>
     <string name="place_failed">The phone\'s location isn\'t available right now. Turn on location, or pick a town.</string>
@@ -167,4 +167,6 @@
         <item quantity="one">day</item>
         <item quantity="other">days</item>
     </plurals>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_link">https://shoebhashem.github.io/calendarWidget/privacy/</string>
 </resources>

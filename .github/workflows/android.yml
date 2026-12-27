@@ -88,7 +88,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
           packageName: com.calendarwidget.android
           releaseFiles: androidApp/build/outputs/bundle/release/androidApp-release.aab
-          releaseName: 0.1.${{ github.run_number }}
-          track: internal
+          releaseName: 1.0.${{ github.run_number }}
+          tracks: internal
           # "draft" while Play still counts the app as a draft; "completed" reaches testers right away.
           status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}

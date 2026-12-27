@@ -62,6 +62,15 @@ The upload key is not in this repository. To build a signed bundle locally:
 UPLOAD_KEYSTORE=/path/to/upload-keystore.p12 UPLOAD_KEYSTORE_PASSWORD=... ./gradlew :androidApp:bundleRelease
 ```
 
+### The app's public pages and store pictures
+
+`docs/` holds the privacy policy and the account deletion page that Google Play requires, in English
+and Swedish. GitHub Pages serves it from `development` (Settings > Pages > Deploy from a branch >
+`development`, `/docs`). The app links to it. Update the policy whenever the app handles data differently.
+
+The `ScreenshotTest.store*` tests draw the pictures for the Play listing into
+`androidApp/build/screenshots/store`.
+
 ## How dates get to the screen
 
 - **This phone's calendars** are read fresh every time. **Birthdays** are stored on the phone.

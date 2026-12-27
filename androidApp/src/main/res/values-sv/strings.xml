@@ -79,13 +79,13 @@
     <string name="sharing_nothing">Du delar inget än</string>
     <string name="sharing_something">Du delar datum med personen</string>
     <string name="share_with">Vad %1$s ser</string>
-    <string name="share_intro">Allt är av tills du slår på det. Ändringar gäller direkt.</string>
+    <string name="share_intro">Allt är av tills du slår på det. Ändringar gäller direkt. Det du delar sparas på vår server tills du slutar dela det.</string>
     <string name="share_birthdays">Födelsedagar</string>
     <string name="share_birthdays_body">Födelsedagarna du har lagt till i appen</string>
     <string name="share_calendars">Dina kalendrar</string>
     <string name="share_no_calendars">Ge åtkomst till kalendern under Kommande för att dela en kalender.</string>
     <string name="share_none">Av</string>
-    <string name="share_busy">Bara upptagen</string>
+    <string name="share_busy">Upptagen</string>
     <string name="share_full">Alla detaljer</string>
     <string name="remove_connection">Ta bort anslutning</string>
     <string name="remove_connection_question">Ta bort %1$s?</string>
@@ -127,7 +127,7 @@
     <string name="add_weather">Lägg till väder</string>
     <string name="settings_theme">Färger</string>
     <string name="settings_place">Väder och sol</string>
-    <string name="place_none">Tillåt telefonens ungefärliga plats, eller välj en ort, för att se väder, soluppgång och solnedgång på tidslinjen.</string>
+    <string name="place_none">Tillåt telefonens ungefärliga plats, eller välj en ort, för att se väder, soluppgång och solnedgång på tidslinjen. Den ungefärliga platsen skickas till Open-Meteo för att hämta prognosen.</string>
     <string name="place_phone">För telefonens ungefärliga plats. Den uppdateras när du öppnar appen.</string>
     <string name="place_locating">Letar efter din plats…</string>
     <string name="place_failed">Telefonens plats är inte tillgänglig just nu. Slå på platsinformation eller välj en ort.</string>
@@ -167,4 +167,6 @@
         <item quantity="one">dag</item>
         <item quantity="other">dagar</item>
     </plurals>
+    <string name="privacy_policy">Integritetspolicy</string>
+    <string name="privacy_policy_link">https://shoebhashem.github.io/calendarWidget/sv/privacy/</string>
 </resources>

@@ -52,6 +52,8 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
         PhoneCalendar("club", "Handball F14", "alex@example.com", 0xFFE0A03F.toInt(), CalendarType.EXTERNAL, false, visible = false),
     )
 
+    val calendarsSwedish = calendars.zip(listOf("Privat", "Jobb", "Handboll F14")) { calendar, name -> calendar.copy(name = name) }
+
     private val entries = listOf(
         CalendarEntry("birthday:1", "Anna", LocalDate(2027, 1, 12), EntryKind.BIRTHDAY, age = 8, birthdayId = "1"),
         CalendarEntry(
@@ -116,6 +118,12 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
             )),
         )
     }
+
+    private val swedish = mapOf(
+        "Football cup" to "Fotbollscup", "Dinner at Sam's" to "Middag hos Sam", "Flight to Nice" to "Flyg till Nice",
+        "Concert in the park" to "Konsert i parken",
+    )
+    val summerSwedish = summer.copy(entries = summer.entries.orEmpty().map { it.copy(title = swedish[it.title] ?: it.title) })
 
     /** A day with far more on it than fits side by side, some of it at the same time. */
     val busy = summer.copy(
