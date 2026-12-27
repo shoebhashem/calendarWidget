@@ -49,10 +49,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.test.core.app.ApplicationProvider
-import com.calendarwidget.android.theme.SkyTheme
-import com.calendarwidget.android.timeline.CardSizes
-import com.calendarwidget.android.timeline.TimelineData
-import com.calendarwidget.android.timeline.TimelineLayout
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.BirthdayScreen
 import com.calendarwidget.android.ui.ConnectionScreen
@@ -70,6 +66,10 @@ import com.calendarwidget.android.widget.WidgetData
 import com.calendarwidget.android.widget.WidgetView
 import com.calendarwidget.android.widget.widgetViews
 import com.calendarwidget.shared.calendar.PhoneCalendar
+import com.calendarwidget.shared.timeline.CardSizes
+import com.calendarwidget.shared.timeline.SkyTheme
+import com.calendarwidget.shared.timeline.TimelineData
+import com.calendarwidget.shared.timeline.TimelineLayout
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.lang.reflect.Proxy

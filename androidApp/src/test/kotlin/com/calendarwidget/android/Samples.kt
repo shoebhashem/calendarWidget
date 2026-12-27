@@ -1,6 +1,5 @@
 package com.calendarwidget.android
 
-import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.ui.Account
 import com.calendarwidget.android.ui.PeopleActions
 import com.calendarwidget.android.ui.PeopleState
@@ -30,6 +29,10 @@ import com.calendarwidget.shared.sky.WeatherKind.PARTLY_CLOUDY
 import com.calendarwidget.shared.sky.WeatherKind.RAIN
 import com.calendarwidget.shared.sky.WeatherKind.SNOW
 import com.calendarwidget.shared.sky.WeatherKind.THUNDER
+import com.calendarwidget.shared.timeline.SkyTheme
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -38,9 +41,6 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Made-up data for screenshots. Also stands in for every action, doing nothing. */
 object Samples : UpcomingActions, PeopleActions, SettingsActions {

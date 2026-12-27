@@ -30,17 +30,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.toSize
 import com.calendarwidget.android.R
-import com.calendarwidget.android.ui.Figtree
 import com.calendarwidget.android.ui.LocalSkyTheme
 import com.calendarwidget.android.ui.rememberEntryText
 import com.calendarwidget.shared.model.CalendarEntry
+import com.calendarwidget.shared.timeline.Offset
+import com.calendarwidget.shared.timeline.Size
+import com.calendarwidget.shared.timeline.TimelineData
+import com.calendarwidget.shared.timeline.TimelinePainter
+import com.calendarwidget.shared.timeline.TimelineStyle
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
-import kotlin.math.abs
 
 /** Where the current time stands when the timeline is at rest, as a share of its width. */
 private const val REST = 0.2f
@@ -114,8 +117,9 @@ fun Timeline(
     val theme = LocalSkyTheme.current
     val text = rememberEntryText()
     val measurer = rememberTextMeasurer(cacheSize = 128)
+    val icons = remember(context) { EntryIcons(context) }
     val painter = remember(data, theme, density, text, style) {
-        TimelinePainter(context, data, theme, style, density, measurer, Figtree, text)
+        TimelinePainter(data, theme, style, density.density, ComposeRuler(measurer, density), text)
     }
     var width by remember { mutableIntStateOf(0) }
     state.update(painter, width)
@@ -138,11 +142,11 @@ fun Timeline(
             .scrollable(state.scrollable, Orientation.Horizontal)
             .pointerInput(top) {
                 detectTapGestures { tap ->
-                    state.painter.entryAt(tap, state.scroll, size.toSize(), top)
+                    state.painter.entryAt(Offset(tap.x, tap.y), state.scroll, Size(size.width.toFloat(), size.height.toFloat()), top)
                         ?.let(select)
                 }
             },
     ) {
-        with(painter) { paint(state.scroll, top) }
+        with(painter) { AndroidSkyCanvas(this@Canvas, icons, Size(size.width, size.height)).paint(state.scroll, top) }
     }
 }

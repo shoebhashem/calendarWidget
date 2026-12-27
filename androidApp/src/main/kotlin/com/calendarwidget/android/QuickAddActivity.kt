@@ -18,20 +18,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.calendarwidget.android.data.AndroidDeviceCalendars
 import com.calendarwidget.android.sync.RefreshWorker
-import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.NewEntry
 import com.calendarwidget.android.ui.QuickAddSheet
 import com.calendarwidget.android.ui.QuickAddState
 import com.calendarwidget.android.ui.newEvent
 import com.calendarwidget.android.widget.UpcomingWidget
+import com.calendarwidget.shared.timeline.SkyTheme
+import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
 
 /** One line to add a date with, opened by the plus in the widget and in the app. */
 class QuickAddActivity : ComponentActivity() {

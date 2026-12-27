@@ -70,15 +70,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import com.calendarwidget.android.EntryText
 import com.calendarwidget.android.R
 import com.calendarwidget.android.entryIcon
 import com.calendarwidget.android.timeline.Timeline
-import com.calendarwidget.android.timeline.TimelineData
 import com.calendarwidget.android.timeline.TimelineState
+import com.calendarwidget.android.timeline.color
 import com.calendarwidget.shared.calendar.nextUp
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
+import com.calendarwidget.shared.timeline.EntryText
+import com.calendarwidget.shared.timeline.TimelineData
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
@@ -334,7 +335,7 @@ private fun EntryRow(entry: CalendarEntry, state: UpcomingState, text: EntryText
 @Composable
 private fun EntryTile(entry: CalendarEntry) {
     Box(
-        Modifier.size(42.dp).background(LocalSkyTheme.current.color(entry), RoundedCornerShape(13.dp)),
+        Modifier.size(42.dp).background(LocalSkyTheme.current.color(entry).color, RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(entryIcon(entry)), null, Modifier.size(24.dp), tint = Color.White)

@@ -11,8 +11,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.ChecksSdkIntAtLeast
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -21,40 +19,36 @@ import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import com.calendarwidget.android.EntryText
+import com.calendarwidget.android.AndroidEntryText
 import com.calendarwidget.android.MainActivity
 import com.calendarwidget.android.R
-import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.AndroidSkyCanvas
+import com.calendarwidget.android.timeline.ComposeRuler
+import com.calendarwidget.android.timeline.EntryIcons
 import com.calendarwidget.android.timeline.MAX_FONT_SCALE
-import com.calendarwidget.android.timeline.StripPart
-import com.calendarwidget.android.timeline.TimelineCard
-import com.calendarwidget.android.timeline.TimelineData
-import com.calendarwidget.android.timeline.TimelinePainter
-import com.calendarwidget.android.timeline.TimelineStyle
-import com.calendarwidget.android.ui.Figtree
+import com.calendarwidget.android.timeline.toCompose
+import com.calendarwidget.shared.timeline.EntryText
+import com.calendarwidget.shared.timeline.Rect
+import com.calendarwidget.shared.timeline.STRIP_STEP
+import com.calendarwidget.shared.timeline.Size
+import com.calendarwidget.shared.timeline.SkyTheme
+import com.calendarwidget.shared.timeline.TimelineData
+import com.calendarwidget.shared.timeline.TimelinePainter
+import com.calendarwidget.shared.timeline.TimelineStrip
+import com.calendarwidget.shared.timeline.TimelineStyle
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
-import kotlin.math.floor
-
-/**
- * How far one tap on an arrow moves the timeline, as a share of its width. Half of what was in
- * view stays, so it is easy to follow. The animations in res/anim depend on this.
- */
-private const val STEP = 0.5f
 
 private const val PICTURE_QUALITY = 92
 
 private const val MAX_SCALE = 3f
-
-/** In pixels. Days reach this far below the next one. Without it, light and dark lines show between them. */
-private const val OVERLAP = 2
 
 /** Older versions of Android can't place views at an exact spot, so there the timeline doesn't slide and its cards can't be tapped. */
 @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
 private val canPlaceViews: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /** Everything a widget's timeline depends on. */
-data class StripKey(
+data class WindowKey(
     val data: TimelineData,
     val theme: SkyTheme,
     val style: TimelineStyle,
@@ -63,33 +57,23 @@ data class StripKey(
     val contentTop: Dp,
 )
 
-/** The whole timeline of a widget, of which only a part is in view. */
-class TimelineStrip private constructor(context: Context, private val key: StripKey) {
+/** The timeline of a widget as Android's home screens can show it: as a picture, with a view on top of each card. */
+class TimelineWindow private constructor(private val context: Context, private val key: WindowKey) {
     private val density = Density(
         minOf(context.resources.displayMetrics.density, MAX_SCALE),
         context.resources.configuration.fontScale.coerceAtMost(MAX_FONT_SCALE),
     )
-    private val painter = TimelinePainter(
-        context, key.data, key.theme, key.style.fitting(key.height, key.contentTop), density,
-        TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 64),
-        Figtree, EntryText(context),
+    private val size = with(density) { Size(key.width.toPx(), key.height.toPx()) }
+    private val strip = TimelineStrip(
+        TimelinePainter(
+            key.data, key.theme, key.style.fitting(key.height.value, key.contentTop.value), density.density,
+            ComposeRuler(TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 64), density),
+            AndroidEntryText(context),
+        ),
+        size, with(density) { key.contentTop.toPx() },
     )
-    private val width = with(density) { key.width.toPx() }
-    private val height = with(density) { key.height.toPx() }
-    private val top = with(density) { key.contentTop.toPx() }
-    private val parts: List<StripPart>
 
-    /** The number of steps to the end. */
-    val lastStep: Int
-
-    init {
-        val drawn = painter.strip()
-        val last = drawn.last()
-        lastStep = ceil((last.travel + last.width - width) / (width * STEP)).toInt().coerceAtLeast(0)
-        // The last days go on until the last step is full.
-        val end = maxOf(last.travel + last.width, width + lastStep * width * STEP)
-        parts = drawn.dropLast(1) + last.copy(width = end - last.travel, beforeGap = false)
-    }
+    val lastStep: Int get() = strip.lastStep
 
     /**
      * The timeline after [step] steps. [moved] is 1 or -1 when it comes from the step before or
@@ -97,9 +81,9 @@ class TimelineStrip private constructor(context: Context, private val key: Strip
      */
     fun views(context: Context, step: Int, moved: Int): RemoteViews {
         val slide = if (canPlaceViews) moved.coerceIn(-1, 1) else 0
-        val shown = step.coerceIn(0, lastStep) * width * STEP
-        val from = if (slide > 0) shown - width * STEP else shown
-        val picture = Rect(from, 0f, from + if (slide == 0) width else width * (1 + STEP), height)
+        val shown = strip.shown(step)
+        val from = if (slide > 0) shown.left - size.width * STRIP_STEP else shown.left
+        val picture = shown.copy(left = from, right = from + if (slide == 0) size.width else size.width * (1 + STRIP_STEP))
         val layout = when {
             slide > 0 -> R.layout.widget_timeline_forward
             slide < 0 -> R.layout.widget_timeline_back
@@ -112,8 +96,8 @@ class TimelineStrip private constructor(context: Context, private val key: Strip
             if (canPlaceViews) {
                 val dp = TypedValue.COMPLEX_UNIT_DIP
                 setViewLayoutWidth(R.id.timeline_content, picture.width / density.density, dp)
-                val cards = cards(Rect(shown, 0f, shown + width, height)).toList()
-                val text = EntryText(context)
+                val cards = strip.cards(shown).toList()
+                val text = AndroidEntryText(context)
                 CARD_IDS.zip(cards).forEach { (id, placed) ->
                     val (card, area) = placed
                     val scale = density.density
@@ -133,49 +117,23 @@ class TimelineStrip private constructor(context: Context, private val key: Strip
     private fun open(context: Context, intent: Intent) =
         PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** Where the visible part of each card is, on the whole strip. */
-    private fun cards(area: Rect): Map<TimelineCard, Rect> {
-        val found = LinkedHashMap<TimelineCard, Rect>()
-        for (part in partsIn(area)) {
-            val bounds = Rect(part.travel, 0f, part.travel + part.width, height).intersect(area)
-            for ((card, inPart) in painter.cards(part, Size(part.width, height), top)) {
-                val piece = inPart.translate(part.travel, 0f)
-                if (!piece.overlaps(bounds)) continue
-                val visible = piece.intersect(bounds)
-                // A card that goes on past midnight is in both days.
-                found[card] = found[card]?.let { Rect(it.left, it.top, maxOf(it.right, visible.right), it.bottom) } ?: visible
-            }
-        }
-        return found
-    }
-
-    private fun partsIn(area: Rect) = parts.filter { it.travel < area.right && it.travel + it.width > area.left }
-
     private fun draw(area: Rect): Bitmap {
-        val bitmap = Bitmap.createBitmap(ceil(area.width).toInt(), ceil(height).toInt(), Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap.asImageBitmap())
-        for (part in partsIn(area)) {
-            // Whole pixels, so there are no seams.
-            val left = floor(part.travel - area.left)
-            val size = Size(ceil(part.width) + OVERLAP, height)
-            canvas.save()
-            canvas.translate(left, 0f)
-            canvas.clipRect(0f, 0f, size.width, size.height)
-            CanvasDrawScope().draw(density, LayoutDirection.Ltr, canvas, size) { with(painter) { paintPart(part, top) } }
-            canvas.restore()
+        val bitmap = Bitmap.createBitmap(ceil(area.width).toInt(), ceil(size.height).toInt(), Bitmap.Config.ARGB_8888)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()), Size(area.width, size.height).toCompose()) {
+            strip.draw(AndroidSkyCanvas(this, EntryIcons(context), Size(area.width, size.height)), area)
         }
         return bitmap
     }
 
     companion object {
         private const val KEPT = 4
-        private val made = LinkedHashMap<Pair<StripKey, Configuration>, TimelineStrip>()
+        private val made = LinkedHashMap<Pair<WindowKey, Configuration>, TimelineWindow>()
 
         /** Laying out the timeline takes a while, so it is kept for the next tap on an arrow. */
-        fun get(context: Context, key: StripKey): TimelineStrip = synchronized(made) {
+        fun get(context: Context, key: WindowKey): TimelineWindow = synchronized(made) {
             // Text size and language change the timeline too.
             val full = key to Configuration(context.resources.configuration)
-            made.getOrPut(full) { TimelineStrip(context.applicationContext, key) }
+            made.getOrPut(full) { TimelineWindow(context.applicationContext, key) }
                 .also { while (made.size > KEPT) made.remove(made.keys.first()) }
         }
     }

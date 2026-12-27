@@ -35,7 +35,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.calendarwidget.android.data.AndroidDeviceCalendars
 import com.calendarwidget.android.data.PhoneLocation
-import com.calendarwidget.android.theme.SkyTheme
 import com.calendarwidget.android.timeline.TimelineState
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.BirthdayScreen
@@ -49,14 +48,15 @@ import com.calendarwidget.android.ui.SettingsScreen
 import com.calendarwidget.android.ui.UpcomingActions
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingViewModel
-import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.android.widget.UpcomingWidget
+import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.sharing.Connection
 import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
 import com.calendarwidget.shared.sky.Place
+import com.calendarwidget.shared.timeline.SkyTheme
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.datetime.toJavaLocalDate
 

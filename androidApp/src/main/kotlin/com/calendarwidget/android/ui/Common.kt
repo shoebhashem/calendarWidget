@@ -37,12 +37,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.calendarwidget.android.EntryText
+import com.calendarwidget.android.AndroidEntryText
 import com.calendarwidget.android.R
+import com.calendarwidget.android.timeline.color
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
-import kotlinx.datetime.TimeZone
+import com.calendarwidget.shared.timeline.EntryText
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 @StringRes
 fun filterLabel(filter: EntryFilter): Int = when (filter) {
@@ -57,7 +59,7 @@ fun filterLabel(filter: EntryFilter): Int = when (filter) {
 fun rememberEntryText(): EntryText {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    return remember(context, configuration) { EntryText(context) }
+    return remember(context, configuration) { AndroidEntryText(context) }
 }
 
 /** A screen opened on top of a tab, with a back button. */
@@ -151,7 +153,7 @@ fun CountdownTile(entry: CalendarEntry, text: EntryText, now: Instant, zone: Tim
     Column(
         Modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
-            .background(LocalSkyTheme.current.color(entry), RoundedCornerShape(15.dp))
+            .background(LocalSkyTheme.current.color(entry).color, RoundedCornerShape(15.dp))
             .padding(horizontal = 6.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

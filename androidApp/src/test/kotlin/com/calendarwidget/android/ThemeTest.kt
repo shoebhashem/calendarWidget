@@ -1,11 +1,12 @@
 package com.calendarwidget.android
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import com.calendarwidget.android.theme.SkyTheme
+import com.calendarwidget.android.timeline.color
 import com.calendarwidget.android.ui.darkColors
 import com.calendarwidget.android.ui.lightColors
+import com.calendarwidget.shared.timeline.SkyTheme
+import com.calendarwidget.shared.timeline.mix
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,15 +22,15 @@ class ThemeTest {
     fun skyAndGroundCarryWhiteText() = SkyTheme.entries.forEach { theme ->
         for (altitude in -20..30) {
             val sky = theme.at(altitude.toDouble())
-            check("$theme sky at $altitude", Color.White, sky.top, 4.5)
-            check("$theme cloudy sky at $altitude", Color.White, lerp(sky.top, theme.overcast, 0.5f), 4.5)
-            check("$theme ground at $altitude", Color.White, sky.land, 7.0)
+            check("$theme sky at $altitude", Color.White, sky.top.color, 4.5)
+            check("$theme cloudy sky at $altitude", Color.White, mix(sky.top, theme.overcast, 0.5f).color, 4.5)
+            check("$theme ground at $altitude", Color.White, sky.land.color, 7.0)
         }
     }
 
     @Test
     fun iconsAndButtonsStandOut() = SkyTheme.entries.forEach { theme ->
-        listOf(theme.birthday, theme.own, theme.shared, theme.external).forEach { check("$theme icon", Color.White, it, 4.5) }
+        listOf(theme.birthday, theme.own, theme.shared, theme.external).forEach { check("$theme icon", Color.White, it.color, 4.5) }
         for ((mode, colors) in listOf("light" to lightColors(theme), "dark" to darkColors(theme))) {
             check("$theme $mode link", colors.primary, colors.surface, 4.5)
             check("$theme $mode button", colors.onPrimary, colors.primary, 4.5)

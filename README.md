@@ -14,11 +14,12 @@ shared/          Kotlin Multiplatform module used by both apps
                     CalendarCore is the entry point for the apps and widgets.
   src/commonTest    Tests for the shared code
 androidApp/      Android app: Compose screens, Glance widget, WorkManager refresh, Calendar Provider
-iosApp/          iOS app, SwiftUI (placeholder for now, see iosApp/README.md)
+iosApp/          iOS app: SwiftUI screens and WidgetKit widget, see iosApp/README.md
 gradle/libs.versions.toml   All dependency versions in one place
 ```
 
 Rule of thumb: if it isn't UI or a platform API, it belongs in `shared/src/commonMain`.
+The iPhone's own Kotlin code is in `shared/src/iosMain`.
 Platform APIs sit behind an interface in `commonMain` (`DeviceCalendars`, `TextFile`) that each
 app implements.
 
@@ -62,6 +63,24 @@ The upload key is not in this repository. To build a signed bundle locally:
 UPLOAD_KEYSTORE=/path/to/upload-keystore.p12 UPLOAD_KEYSTORE_PASSWORD=... ./gradlew :androidApp:bundleRelease
 ```
 
+## Release to TestFlight
+
+Every merge to `development` also builds the iPhone app and uploads it to **TestFlight**, never to
+the public App Store. Apple keeps the signing certificate, so there is none in the repository or its secrets.
+
+One-time setup:
+
+1. In Apple's developer account, register the app group `group.com.calendarwidget.daysight` and the
+   identifiers `com.calendarwidget.daysight` and `com.calendarwidget.daysight.widget`, both with the
+   App Groups capability and that group.
+2. In App Store Connect, create the app with the first identifier.
+3. In App Store Connect > Users and Access > Integrations, make a team key with the Admin role. Cloud
+   signing needs that role.
+4. Add the repository secrets `APPLE_TEAM_ID`, `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID` and
+   `APPSTORE_PRIVATE_KEY` (the text of the `.p8` file).
+5. Set the repository variable `TESTFLIGHT_UPLOAD` to `true`.
+6. In App Store Connect > TestFlight, make an internal group with automatic distribution and add the testers.
+
 ### The app's public pages and store pictures
 
 `docs/` holds the privacy policy and the account deletion page that Google Play requires, in English
@@ -82,10 +101,11 @@ The `ScreenshotTest.store*` tests draw the pictures for the Play listing into
 
 ## Timeline, colors and icons
 
-- **Colors:** every color of the app and the widget comes from `androidApp/.../theme/SkyTheme.kt`.
+- **Colors:** every color of the app and the widget comes from `SkyTheme.kt` in `shared`.
   Change a theme there, or add one as a new entry. `ThemeTest` fails when text gets hard to read.
-- **Drawing:** `TimelinePainter` draws the timeline for both the app and the widget. Android
-  widgets only support taps and vertical swipes, so the widget moves the timeline with arrows.
+- **Drawing:** `TimelinePainter` draws the timeline for both the app and the widget. Each app
+  has a small canvas for it (`AndroidSkyCanvas`, `IosSkyCanvas`). Widgets can't be
+  swiped sideways, so they move the timeline with arrows.
 - **Icons:** picked from words in the title, in English and Swedish, in `EntryCategory.kt`.
 - **Sun** times are calculated on the phone. **Weather** comes from open-meteo.com, 16 days ahead,
   which is free for non-commercial use only. It gets a rounded position and nothing else.
