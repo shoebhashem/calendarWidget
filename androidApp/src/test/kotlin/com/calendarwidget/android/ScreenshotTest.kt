@@ -14,15 +14,24 @@ import android.view.ViewGroup
 import android.widget.RemoteViews
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -30,8 +39,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -56,10 +69,9 @@ import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.android.widget.WidgetData
 import com.calendarwidget.android.widget.WidgetView
 import com.calendarwidget.android.widget.widgetViews
+import com.calendarwidget.shared.calendar.PhoneCalendar
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.plus
 import java.lang.reflect.Proxy
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,6 +79,8 @@ import java.time.LocalTime
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -385,6 +399,72 @@ class ScreenshotTest {
 
     @Test
     fun widgetEmpty() = widget("widget-empty", 320, 260, data = widgetData(Samples.upcoming).copy(entries = emptyList()))
+
+    /** Pictures for the app's page on Google Play, written to build/screenshots/store. */
+    @Test
+    fun storeEnglish() = store("en", Samples.summer, listOf(
+        "See what's next,\nwithout opening an app", "Your days ahead\non one timeline",
+        "Add a date\nin one line", "Share dates with\nthe people you choose",
+    ), "Dentist Thursday 14:00", Samples.calendars)
+
+    @Test
+    fun storeSwedish() = store("sv", Samples.summerSwedish, listOf(
+        "Se vad som väntar,\nutan att öppna en app", "Dagarna framåt\npå en tidslinje",
+        "Lägg till ett datum\npå en rad", "Dela datum med\ndem du väljer",
+    ), "Tandläkare torsdag 14:00", Samples.calendarsSwedish)
+
+    private fun store(
+        language: String,
+        state: UpcomingState,
+        titles: List<String>,
+        quickAdd: String,
+        calendars: List<PhoneCalendar>,
+    ) {
+        RuntimeEnvironment.setQualifiers("+$language-w360dp-h640dp-xxhdpi")
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val views = runBlocking { widgetViews(context, widgetData(state), WidgetView(), listOf(DpSize(328.dp, 440.dp)), widgetId) }
+        var shown by mutableStateOf(0)
+        compose.setContent {
+            AppTheme {
+                Column(
+                    Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16337A), Color(0xFF7A4B9C)))),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        titles[shown], Modifier.padding(top = 32.dp, bottom = 24.dp),
+                        color = Color.White, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    )
+                    if (shown == 0) {
+                        AndroidView(factory = { homeScreen(it, views) }, modifier = Modifier.size(328.dp, 440.dp))
+                    } else {
+                        // The whole screen, a little smaller.
+                        val density = LocalDensity.current
+                        CompositionLocalProvider(LocalDensity provides Density(density.density * 0.82f, density.fontScale)) {
+                            Box(Modifier.size(380.dp, 660.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))) {
+                                when (shown) {
+                                    1 -> UpcomingScreen(state, Samples) { }
+                                    2 -> Box(Modifier.fillMaxSize().background(Color(0xFF8797AB)), Alignment.BottomCenter) {
+                                        QuickAddSheet(
+                                            QuickAddState(calendars = calendars.take(2)),
+                                            LocalDateTime.of(2027, 1, 10, 9, 20), {}, {}, {}, {}, quickAdd,
+                                        )
+                                    }
+                                    else -> ConnectionScreen(Samples.connections[1], Samples.people, calendars, Samples) { }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        titles.indices.forEach {
+            shown = it
+            compose.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            capture("store/$language-${it + 1}")
+        }
+    }
 
     @OptIn(ExperimentalRoborazziApi::class)
     private fun screen(name: String, qualifiers: String? = null, content: @Composable () -> Unit) {

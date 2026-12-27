@@ -141,6 +141,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
         if (granted) upcoming.setPlace(null) else nav.navigate(Tab.SETTINGS.route) { launchSingleTop = true }
     }
     val useLocation = { locationPermission.launch(PhoneLocation.PERMISSION) }
+    val openLinkOutside = { url: String -> openOutside(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
     val upcomingActions = object : UpcomingActions {
         override fun setFilter(filter: EntryFilter) = upcoming.setFilter(filter)
@@ -162,6 +163,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
     val peopleActions = object : PeopleActions {
         override fun signInWithGoogle() = people.signInWithGoogle()
         override fun signInWithApple() = people.signInWithApple()
+        override fun openLink(url: String) = openLinkOutside(url)
         override fun refresh() = people.refresh()
         override fun requestConnection(email: String) = people.requestConnection(email)
         override fun accept(connection: Connection) = people.acceptConnection(connection.id)
@@ -183,7 +185,7 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
         override fun usePhoneLocation() = useLocation()
         override fun setPlace(place: Place) = upcoming.setPlace(place)
         override suspend fun searchPlaces(name: String) = upcoming.searchPlaces(name)
-        override fun openLink(url: String) = openOutside(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        override fun openLink(url: String) = openLinkOutside(url)
         override fun setDisplayName(name: String) = people.setDisplayName(name)
         override fun signOut() = people.signOut()
         override fun deleteAccount() = people.deleteAccount()

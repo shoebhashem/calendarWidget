@@ -118,6 +118,14 @@ fun BodyText(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun PrivacyPolicyLink(onOpen: (String) -> Unit) {
+    val link = stringResource(R.string.privacy_policy_link)
+    TextButton(onClick = { onOpen(link) }, Modifier.padding(top = 8.dp)) {
+        Text(stringResource(R.string.privacy_policy))
+    }
+}
+
+@Composable
 fun ConfirmDialog(
     title: String,
     confirm: String,

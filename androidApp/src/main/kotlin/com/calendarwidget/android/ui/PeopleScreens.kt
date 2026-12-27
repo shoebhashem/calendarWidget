@@ -42,6 +42,7 @@ import com.calendarwidget.shared.sharing.ShareLevel
 interface PeopleActions {
     fun signInWithGoogle()
     fun signInWithApple()
+    fun openLink(url: String)
     fun refresh()
     fun requestConnection(email: String)
     fun accept(connection: Connection)
@@ -125,6 +126,7 @@ private fun SignIn(actions: PeopleActions) {
         Text(stringResource(R.string.sign_in_apple))
     }
     BodyText(stringResource(R.string.sign_in_optional), Modifier.padding(top = 16.dp))
+    PrivacyPolicyLink(actions::openLink)
 }
 
 @Composable

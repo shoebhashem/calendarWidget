@@ -18,7 +18,7 @@ android {
         // Play needs a higher code for every upload. GitHub Actions passes its run number.
         val buildNumber = providers.environmentVariable("BUILD_NUMBER").orNull?.toInt()
         versionCode = buildNumber ?: 1
-        versionName = "0.1.${buildNumber ?: 0}"
+        versionName = "1.0.${buildNumber ?: 0}"
     }
 
     androidResources {

@@ -96,6 +96,7 @@ fun SettingsScreen(
 
             ExternalCalendar(actions::openLink)
             AccountSection(people, actions)
+            PrivacyPolicyLink(actions::openLink)
         }
     }
 }
