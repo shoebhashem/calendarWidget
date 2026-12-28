@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The timeline at rest. -->
+<!-- Holds the timeline's pages, so that each update can replace them all. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timeline"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <include
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_gravity="left"
-        layout="@layout/widget_timeline_content" />
-</FrameLayout>
+    android:layout_height="match_parent" />

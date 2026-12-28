@@ -125,7 +125,8 @@ private struct WidgetBody: View {
                         .transition(.identity)
                 }
             }
-            .animation(.easeInOut(duration: 0.4), value: content.step)
+            // Starts fast, so that it answers the tap at once.
+            .animation(.easeOut(duration: 0.35), value: content.step)
             .accessibilityHidden(true)
             ForEach(content.cards, id: \.self) { card in
                 Link(destination: AppLink.entry(card.entryId)) {
@@ -134,6 +135,7 @@ private struct WidgetBody: View {
                 }
                 .frame(width: card.width, height: card.height)
                 .offset(x: card.left, y: card.top)
+                .transition(.identity)
                 .accessibilityLabel(card.label)
             }
             header.padding(EdgeInsets(top: 9, leading: 16, bottom: 0, trailing: 10))

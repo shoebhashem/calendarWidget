@@ -111,6 +111,51 @@ final class DaysightTests: XCTestCase {
         XCTAssertEqual(memory.step, 0)
     }
 
+    /// What the widget does after a tap: show the same moment at another step, with the pictures that are there already.
+    func testTappingAnArrowReusesThePictures() async throws {
+        let layout = WidgetLayout(.systemLarge, CGSize(width: 338, height: 354), list: true)
+        let size = layout.forDrawing(fontScale: 1, scale: 3)
+        let date = Date()
+        func content(_ source: WidgetSource, step: Int32, again: Bool) async throws -> WidgetContent {
+            let start = Date()
+            defer { print("Drawing step \(step) took \(Int(Date().timeIntervalSince(start) * 1000)) ms, again: \(again)") }
+            return try await source.content(at: date, filter: .all, step: step, size: size, again: again)
+        }
+        let source = WidgetSource()
+        let before = try await content(source, step: 0, again: false)
+        XCTAssertEqual(before.pieces.map(\.index), [0, 1, 2, 3])
+        // The second is what happens when iOS has ended the widget's process in the meantime.
+        for source in [source, WidgetSource()] {
+            for step in Int32(1)...2 {
+                let after = try await content(source, step: step, again: true)
+                XCTAssertEqual(after.step, step)
+                for piece in after.pieces {
+                    XCTAssertEqual(piece.left, Double(piece.index - step) * 169, accuracy: 0.01)
+                    if let same = before.pieces.first(where: { $0.index == piece.index }) {
+                        XCTAssertEqual(piece.jpeg, same.jpeg)
+                    }
+                }
+            }
+        }
+    }
+
+    func testTheWidgetLooksAheadFromWhatItShowed() async throws {
+        let memory = WidgetMemory(.systemLarge)
+        let before = memory.drawn
+        defer { memory.drawn = before }
+        WidgetMemory.returnToNow()
+        let now = Date.now
+        memory.drawn = [now - 1800, now - 60, now + 1800]
+        XCTAssertNil(memory.lookingAheadFrom)
+        _ = try await MoveTimeline(family: memory.family, by: 1, last: 5).perform()
+        XCTAssertEqual(memory.lookingAheadFrom?.timeIntervalSince1970, (now - 60).timeIntervalSince1970)
+        // Back at the start, but still tapping.
+        _ = try await MoveTimeline(family: memory.family, by: -1, last: 5).perform()
+        XCTAssertNotNil(memory.lookingAheadFrom)
+        WidgetMemory.returnToNow()
+        XCTAssertNil(memory.lookingAheadFrom)
+    }
+
     // What it looks like
 
     func testScreens() async throws {
@@ -167,7 +212,7 @@ final class DaysightTests: XCTestCase {
         _ name: String, _ family: WidgetFamily, _ size: CGSize, step: Int32 = 0, list: Bool? = nil, dark: Bool = false
     ) async throws {
         let layout = WidgetLayout(family, size, list: list)
-        let content = try await WidgetSource().content(at: Date(), filter: .all, step: step, size: layout.forDrawing(fontScale: 1, scale: 3))
+        let content = try await WidgetSource().content(at: Date(), filter: .all, step: step, size: layout.forDrawing(fontScale: 1, scale: 3), again: false)
         XCTAssertEqual(content.step, step)
         XCTAssertFalse(content.pieces.isEmpty && layout.skyHeight > 0)
         let moment = WidgetMoment(date: Date(), layout: layout, content: content)

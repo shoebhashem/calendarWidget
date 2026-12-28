@@ -7,11 +7,14 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.os.Looper
 import android.os.Parcel
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RemoteViews
+import android.widget.ViewFlipper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,9 +64,14 @@ import com.calendarwidget.android.ui.SettingsScreen
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingState
 import com.calendarwidget.android.widget.ReturnToNow
+import com.calendarwidget.android.widget.TimelinePages
+import com.calendarwidget.android.widget.TimelinePosition
+import com.calendarwidget.android.widget.TimelinePosition.Move
 import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.android.widget.WidgetData
 import com.calendarwidget.android.widget.WidgetView
+import com.calendarwidget.android.widget.pagesOf
+import com.calendarwidget.android.widget.turnPage
 import com.calendarwidget.android.widget.widgetViews
 import com.calendarwidget.shared.calendar.PhoneCalendar
 import com.calendarwidget.shared.timeline.CardSizes
@@ -78,10 +86,12 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -315,7 +325,7 @@ class ScreenshotTest {
         val data = widgetData(Samples.upcoming).copy(entries = entries)
         // The widget sends one layout for each way the phone can be turned.
         val bytes = listOf(260, 520).sumOf { height ->
-            val views = runBlocking { widgetViews(context, data, WidgetView(step = 1, moved = 1), listOf(DpSize(320.dp, height.dp)), widgetId) }
+            val views = runBlocking { widgetViews(context, data, WidgetView(step = 3), listOf(DpSize(320.dp, height.dp)), widgetId) }
             val parcel = Parcel.obtain()
             views.writeToParcel(parcel, 0)
             // A phone passes on what is larger than 16 kB in shared memory, outside the message. The test environment doesn't.
@@ -334,34 +344,99 @@ class ScreenshotTest {
             .map { start -> checkNotNull(find(start, 0xFF, 0xD9)) + 2 - start }.toList()
     }
 
-    /** Before Android 12 the timeline changes without sliding, and its cards can't be tapped. */
+    /** Before Android 12 the cards of the timeline can't be tapped. */
     @Test
     @Config(sdk = [30])
     fun widgetOnAndroid11() = widget("widget-android-11", 340, 430)
-    /** Taps on the arrows move the timeline by half its width, and slide it there. */
+    /** Taps on the arrows move the timeline by half its width, to pages that are there already. */
     @Test
-    @Config(sdk = [32, 33, 36])
+    @Config(sdk = [30, 32, 33, 36])
     fun widgetMoved() = moveThrough("widget-moved", Samples.upcoming)
 
     @Test
     fun widgetMovedOnABusyDay() = moveThrough("widget-busy", Samples.busy)
 
     private fun moveThrough(name: String, state: UpcomingState) {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val size = listOf(DpSize(340.dp, 430.dp))
         widget("$name-0", 340, 430, data = widgetData(state))
-        for (i in 1..4) {
-            update(state, WidgetView(step = i, moved = 1))
-            capture("$name-$i")
-            val content = checkNotNull(host).findViewById<View>(R.id.timeline_content)
-            val parent = content.parent as ViewGroup
-            assertEquals(parent.width * 1.5f, content.width.toFloat(), 2f)
-            assertEquals(parent.width, content.right)
+        val layout = runBlocking { widgetViews(context, widgetData(state), WidgetView(), size, widgetId) }.layoutId
+        var pages = pagesOf(context, WidgetView(), size)
+        fun tap(from: Int, to: Int) {
+            assertTrue("$to in $pages", to in pages.steps)
+            // As drawn from the start at this place, which must look the same.
+            reapply(turnPage(context.packageName, layout, pages, from, to))
+            capture("$name-$to")
+            assertShown(pages, to)
+            assertEquals(if (to < from && Build.VERSION.SDK_INT >= 31) -1f else 1f, flipper.scaleX)
         }
-        // The test doesn't play animations, so the pictures above show the place each one starts from.
+        for (i in 1..2) tap(i - 1, i)
+        // What comes later is loaded in the meantime, without anything moving.
+        update(state, WidgetView(step = 2))
+        pages = pagesOf(context, WidgetView(step = 2), size)
+        assertShown(pages, 2)
+        assertTrue((0 until flipper.childCount).all { flipper.getChildAt(it).animation == null })
+        for (i in 3..4) tap(i - 1, i)
         update(state, WidgetView(step = 4))
+        pages = pagesOf(context, WidgetView(step = 4), size)
         capture("$name-rest")
-        update(state, WidgetView(step = 3, moved = -1))
+        tap(4, 3)
         capture("$name-back")
-        assertEquals(0, checkNotNull(host).findViewById<View>(R.id.timeline_content).left)
+        // Both pages move, so nothing shows between them.
+        if (Build.VERSION.SDK_INT >= 31) {
+            assertNotNull(flipper.inAnimation)
+            assertEquals(320, flipper.inAnimation.duration)
+        }
+    }
+
+    private val flipper get() = checkNotNull(host).findViewById<ViewFlipper>(R.id.timeline_pages)
+
+    private fun assertShown(pages: TimelinePages, step: Int) {
+        val shown = flipper.currentView as ViewGroup
+        assertEquals(pages.slot(step), flipper.displayedChild)
+        assertEquals("only one page is there", 1, shown.childCount)
+        assertEquals(1, (0 until flipper.childCount).count { flipper.getChildAt(it).visibility == View.VISIBLE })
+        assertEquals("unmirrored", 1f, flipper.scaleX * shown.scaleX)
+    }
+
+    /** What the phone does with a tap: a small update at once, and a whole one when the pages run out. */
+    @Test
+    fun arrowTapsTurnPages() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        checkNotNull(widgetId)
+        val position = TimelinePosition(context)
+        val now = Instant.fromEpochMilliseconds(System.currentTimeMillis())
+        val pages = TimelinePages.around(0, 5)
+        val whole = RemoteViews(context.packageName, R.layout.widget_timeline)
+        assertEquals("nothing is loaded yet", Move.MISSING, position.move(1, 1, 20))
+        position.returnToNow(1)
+        assertTrue(position.update(1, 0, pages, now, whole))
+        assertEquals(now, position.drawnFor(1))
+        assertEquals("may not be on the screen yet", Move.MISSING, position.move(1, 1, 20))
+        position.returnToNow(1)
+        SystemClock.sleep(1000)
+        assertEquals(Move.NONE, position.move(1, -1, 20))
+        assertEquals(Move.SLIDING, position.move(1, 1, 20))
+        assertEquals(Move.SLIDING, position.move(1, 1, 20))
+        assertEquals(Move.SLIDING_NEAR_END, position.move(1, 1, 20))
+        assertEquals(3, position.step(1))
+        assertFalse("drawn for another place", position.update(1, 2, TimelinePages.around(2, 5), now, whole))
+        assertTrue(position.update(1, 3, TimelinePages.around(3, 5), now, whole))
+        assertEquals("both have this page", Move.SLIDING_NEAR_END, position.move(1, 1, 20))
+        assertEquals("only the newest has this one", Move.MISSING, position.move(1, 1, 20))
+        assertTrue(position.returnToNow(1))
+        assertEquals(0, position.step(1))
+        position.forget(intArrayOf(1))
+    }
+
+    /** A tap can only turn the page when home screens see the layout they have already. */
+    @Test
+    fun allSizesHaveTheSameLayout() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val layouts = listOf(DpSize(340.dp, 430.dp), DpSize(640.dp, 200.dp), DpSize(150.dp, 150.dp)).map {
+            runBlocking { widgetViews(context, widgetData(Samples.upcoming), WidgetView(), listOf(it), widgetId) }.layoutId
+        }
+        assertEquals(1, layouts.distinct().size)
     }
 
     /** Each tap on an arrow puts off the return to now, and nothing wakes the phone for it. */
@@ -381,6 +456,11 @@ class ScreenshotTest {
     private fun update(state: UpcomingState, view: WidgetView) {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val views = runBlocking { widgetViews(context, widgetData(state), view, listOf(DpSize(340.dp, 430.dp)), widgetId) }
+        reapply(views)
+    }
+
+    private fun reapply(views: RemoteViews) {
+        val context = ApplicationProvider.getApplicationContext<Application>()
         compose.runOnUiThread { views.reapply(context, checkNotNull(host).getChildAt(0)) }
         repeat(10) {
             shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)

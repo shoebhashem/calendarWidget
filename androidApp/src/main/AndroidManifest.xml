@@ -58,6 +58,10 @@
         </receiver>
 
         <receiver
+            android:name=".widget.ArrowTap"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.ReturnToNow"
             android:exported="false" />
 

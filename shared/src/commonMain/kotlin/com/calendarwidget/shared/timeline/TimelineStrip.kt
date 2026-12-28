@@ -5,7 +5,7 @@ import kotlin.math.floor
 
 /**
  * How far one tap on an arrow moves the widget's timeline, as a share of its width. Half of what
- * was in view stays, so it is easy to follow. Android's animations in res/anim depend on this.
+ * was in view stays, so it is easy to follow. Android's animations in res/anim-v31 depend on this.
  */
 const val STRIP_STEP = 0.5f
 

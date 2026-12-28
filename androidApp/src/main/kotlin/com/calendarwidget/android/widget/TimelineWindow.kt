@@ -29,7 +29,6 @@ import com.calendarwidget.android.timeline.MAX_FONT_SCALE
 import com.calendarwidget.android.timeline.toCompose
 import com.calendarwidget.shared.timeline.EntryText
 import com.calendarwidget.shared.timeline.Rect
-import com.calendarwidget.shared.timeline.STRIP_STEP
 import com.calendarwidget.shared.timeline.Size
 import com.calendarwidget.shared.timeline.SkyTheme
 import com.calendarwidget.shared.timeline.TimelineData
@@ -41,9 +40,9 @@ import kotlin.math.ceil
 
 private const val PICTURE_QUALITY = 92
 
-private const val MAX_SCALE = 3f
+internal const val MAX_SCALE = 3f
 
-/** Older versions of Android can't place views at an exact spot, so there the timeline doesn't slide and its cards can't be tapped. */
+/** Older versions of Android can't place views at an exact spot, so there the cards of the timeline can't be tapped. */
 @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
 private val canPlaceViews: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -57,7 +56,7 @@ data class WindowKey(
     val contentTop: Dp,
 )
 
-/** The timeline of a widget as Android's home screens can show it: as a picture, with a view on top of each card. */
+/** The timeline of a widget as Android's home screens can show it: as pictures, with a view on top of each card. */
 class TimelineWindow private constructor(private val context: Context, private val key: WindowKey) {
     private val density = Density(
         minOf(context.resources.displayMetrics.density, MAX_SCALE),
@@ -75,43 +74,53 @@ class TimelineWindow private constructor(private val context: Context, private v
 
     val lastStep: Int get() = strip.lastStep
 
-    /**
-     * The timeline after [step] steps. [moved] is 1 or -1 when it comes from the step before or
-     * after, and 0 otherwise. The picture then has both places, to slide from one to the other.
-     */
-    fun views(context: Context, step: Int, moved: Int): RemoteViews {
-        val slide = if (canPlaceViews) moved.coerceIn(-1, 1) else 0
-        val shown = strip.shown(step)
-        val from = if (slide > 0) shown.left - size.width * STRIP_STEP else shown.left
-        val picture = shown.copy(left = from, right = from + if (slide == 0) size.width else size.width * (1 + STRIP_STEP))
-        val layout = when {
-            slide > 0 -> R.layout.widget_timeline_forward
-            slide < 0 -> R.layout.widget_timeline_back
-            else -> R.layout.widget_timeline
+    private val pictures = LinkedHashMap<Int, Icon>()
+
+    /** The timeline after [step] steps, together with the other [pages] that taps on the arrows can go to at once. */
+    fun views(context: Context, step: Int, pages: TimelinePages): RemoteViews {
+        val flipper = RemoteViews(context.packageName, R.layout.widget_timeline_pages)
+        for (at in pages.steps) {
+            // The timeline can be shorter when the phone is turned.
+            val shown = if (at == step) step.coerceIn(0, lastStep) else at
+            if (shown <= lastStep) flipper.addView(SLOT_IDS[pages.slot(at)], page(context, shown))
         }
-        return RemoteViews(context.packageName, layout).apply {
-            setImageViewIcon(R.id.timeline_picture, compressed(draw(picture)))
-            setContentDescription(R.id.timeline_picture, context.getString(R.string.timeline_description))
-            setOnClickPendingIntent(R.id.timeline_picture, open(context, Intent(context, MainActivity::class.java)))
-            if (canPlaceViews) {
-                val dp = TypedValue.COMPLEX_UNIT_DIP
-                setViewLayoutWidth(R.id.timeline_content, picture.width / density.density, dp)
-                val cards = strip.cards(shown).toList()
-                val text = AndroidEntryText(context)
-                CARD_IDS.zip(cards).forEach { (id, placed) ->
-                    val (card, area) = placed
-                    val scale = density.density
-                    setViewVisibility(id, View.VISIBLE)
-                    setViewLayoutMargin(id, RemoteViews.MARGIN_LEFT, (area.left - from) / scale, dp)
-                    setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, area.top / scale, dp)
-                    setViewLayoutWidth(id, area.width / scale, dp)
-                    setViewLayoutHeight(id, area.height / scale, dp)
-                    val time = if (card.ending) text.ending(card.entry) else text.countdown(card.entry, key.data.now, key.data.zone)
-                    setContentDescription(id, "${text.title(card.entry)}, $time")
-                    setOnClickPendingIntent(id, open(context, MainActivity.openEntryIntent(context, card.entry.id)))
-                }
+        flipper.setDisplayedChild(R.id.timeline_pages, pages.slot(step))
+        return RemoteViews(context.packageName, R.layout.widget_timeline).apply {
+            // Android keeps the views that Glance adds, and would slide between unrelated pages. These are always new.
+            removeAllViews(R.id.timeline)
+            addView(R.id.timeline, flipper)
+        }
+    }
+
+    private fun page(context: Context, step: Int) = RemoteViews(context.packageName, R.layout.widget_timeline_page).apply {
+        val shown = strip.shown(step)
+        setImageViewIcon(R.id.timeline_picture, picture(step))
+        setContentDescription(R.id.timeline_picture, context.getString(R.string.timeline_description))
+        setOnClickPendingIntent(R.id.timeline_picture, open(context, Intent(context, MainActivity::class.java)))
+        if (canPlaceViews) {
+            val dp = TypedValue.COMPLEX_UNIT_DIP
+            val scale = density.density
+            val text = AndroidEntryText(context)
+            CARD_IDS.zip(strip.cards(shown).toList()).forEach { (id, placed) ->
+                val (card, area) = placed
+                setViewVisibility(id, View.VISIBLE)
+                setViewLayoutMargin(id, RemoteViews.MARGIN_LEFT, (area.left - shown.left) / scale, dp)
+                setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, area.top / scale, dp)
+                setViewLayoutWidth(id, area.width / scale, dp)
+                setViewLayoutHeight(id, area.height / scale, dp)
+                val time = if (card.ending) text.ending(card.entry) else text.countdown(card.entry, key.data.now, key.data.zone)
+                setContentDescription(id, "${text.title(card.entry)}, $time")
+                setOnClickPendingIntent(id, open(context, MainActivity.openEntryIntent(context, card.entry.id)))
             }
         }
+    }
+
+    /** Kept, so that after a tap only the pages that are new have to be drawn. */
+    private fun picture(step: Int): Icon = synchronized(pictures) {
+        val icon = pictures.remove(step) ?: compressed(draw(strip.shown(step)))
+        pictures[step] = icon
+        while (pictures.size > TimelinePages.MAX) pictures.remove(pictures.keys.first())
+        icon
     }
 
     private fun open(context: Context, intent: Intent) =
@@ -138,6 +147,11 @@ class TimelineWindow private constructor(private val context: Context, private v
         }
     }
 }
+
+internal val SLOT_IDS = listOf(
+    R.id.timeline_slot_1, R.id.timeline_slot_2, R.id.timeline_slot_3, R.id.timeline_slot_4,
+    R.id.timeline_slot_5, R.id.timeline_slot_6, R.id.timeline_slot_7, R.id.timeline_slot_8,
+)
 
 private val CARD_IDS = listOf(
     R.id.timeline_card_1, R.id.timeline_card_2, R.id.timeline_card_3, R.id.timeline_card_4,
