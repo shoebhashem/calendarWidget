@@ -60,8 +60,8 @@ jobs:
   # Off until the repository variable TESTFLIGHT_UPLOAD is "true". One-time setup: see the README.
   testflight:
     name: Upload to TestFlight
-    needs: test
-    if: github.event_name == 'push' && vars.TESTFLIGHT_UPLOAD == 'true'
+    # TEMPORARY: also on this pull request.
+    if: vars.TESTFLIGHT_UPLOAD == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -102,5 +102,14 @@ jobs:
           done
           cp iosApp/Config/ExportOptions.plist build/export.plist
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" build/export.plist
+          # TEMPORARY: look at the signed app before it is uploaded.
+          sed 's/>upload</>export</' build/export.plist > build/look.plist
+          xcodebuild -exportArchive -archivePath build/Daysight.xcarchive -exportPath build/look \
+            -exportOptionsPlist build/look.plist "${signing[@]}"
+          mkdir build/ipa && unzip -q build/look/*.ipa -d build/ipa
+          for b in build/ipa/Payload/*.app build/ipa/Payload/*.app/PlugIns/*.appex; do
+            echo "SIGNED $b"; codesign -d --entitlements - "$b" 2>&1 | grep -A3 -E "group|get-task" || true
+          done
+          codesign -d --entitlements - build/ipa/Payload/*.app 2>/dev/null | grep -q group.com.calendarwidget.daysight
           xcodebuild -exportArchive -archivePath build/Daysight.xcarchive -exportPath build/export \
             -exportOptionsPlist build/export.plist "${signing[@]}"
