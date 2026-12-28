@@ -56,12 +56,48 @@ jobs:
           path: build/ios-screenshots
           retention-days: 14
 
+  # TEMPORARY: what can the Apple key do? Only reads, and prints no names.
+  keycheck:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install -q pyjwt cryptography requests
+      - env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+        run: |
+          cat > check.py <<'PY'
+          import os, re, time, jwt, requests
+          e = {k: os.environ[k] for k in ("TEAM", "ISSUER", "KEY_ID", "KEY")}
+          print("format: team", bool(re.fullmatch(r"[A-Z0-9]{10}", e["TEAM"])), "issuer", bool(re.fullmatch(r"[0-9a-f-]{36}", e["ISSUER"])),
+                "key id", bool(re.fullmatch(r"[A-Z0-9]{10}", e["KEY_ID"])), "key", e["KEY"].startswith("-----BEGIN PRIVATE KEY-----"))
+          now = int(time.time())
+          token = jwt.encode({"iss": e["ISSUER"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, e["KEY"], "ES256", {"kid": e["KEY_ID"]})
+          def get(path):
+              r = requests.get("https://api.appstoreconnect.apple.com/v1/" + path, headers={"Authorization": "Bearer " + token}, timeout=30)
+              j = r.json()
+              print("GET", path.split("?")[0].split("/")[0], r.status_code, [x.get("code") for x in j.get("errors", [])], "count", len(j.get("data", [])))
+              return j.get("data", [])
+          for b in get("bundleIds?limit=200"):
+              a = b["attributes"]
+              if "calendarwidget" in a["identifier"]:
+                  print("identifier", a["identifier"], a["platform"], "team matches", a.get("seedId") == e["TEAM"])
+                  print("  capabilities", [c["attributes"]["capabilityType"] for c in get("bundleIds/" + b["id"] + "/bundleIdCapabilities")])
+          for a in get("apps?limit=200"):
+              if "calendarwidget" in a["attributes"]["bundleId"]: print("app", a["attributes"]["bundleId"])
+          for c in get("certificates?limit=200"): print("certificate", c["attributes"]["certificateType"])
+          for c in get("profiles?limit=200"): print("profile", c["attributes"]["profileType"], c["attributes"]["profileState"])
+          get("devices?limit=1"); get("users?limit=1")
+          PY
+          python check.py
+
   # Every merge to development goes to TestFlight, never to the public App Store.
   # Off until the repository variable TESTFLIGHT_UPLOAD is "true". One-time setup: see the README.
   testflight:
     name: Upload to TestFlight
-    # TEMPORARY: also on this pull request.
-    if: vars.TESTFLIGHT_UPLOAD == 'true'
+    # TEMPORARY: off while the key is checked.
+    if: false
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
