@@ -12,12 +12,16 @@ import androidx.compose.ui.unit.DpSize
 import androidx.core.content.edit
 import com.calendarwidget.android.R
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** After this long the widget is back at now for sure, should [ReturnToNow] not have run. */
 private val LOOK_AHEAD_LIFETIME = 10.minutes
+
+/** Widgets are drawn anew every half hour, or a little later. */
+private val MOMENT_LIFETIME = 45.minutes
 
 /** How long a home screen may take to load a whole widget. A new update makes it stop. */
 private const val LOADING_MILLIS = 700L
@@ -121,16 +125,22 @@ class TimelinePosition(context: Context) {
 
     /** Sends the whole widget, unless the timeline was moved away from [step] while it was drawn. */
     @Synchronized
-    fun update(widget: Int, step: Int, pages: TimelinePages, views: RemoteViews): Boolean {
+    fun update(widget: Int, step: Int, pages: TimelinePages, moment: Instant, views: RemoteViews): Boolean {
         if (step(widget) != step) return false
         updates[widget] = Update(pages(widget), SystemClock.elapsedRealtime())
         manager.updateAppWidget(widget, views)
         stored.edit {
             putPages(widget, pages)
             putInt("layout-$widget", views.layoutId)
+            putLong("moment-$widget", moment.toEpochMilliseconds())
         }
         return true
     }
+
+    /** The moment that the widget's timeline starts at. Null when that is too long ago to go on with. */
+    @Synchronized
+    fun drawnFor(widget: Int): Instant? =
+        Instant.fromEpochMilliseconds(stored.getLong("moment-$widget", 0)).takeIf { Clock.System.now() - it in Duration.ZERO..MOMENT_LIFETIME }
 
     /** False when it was there already. */
     @Synchronized
@@ -142,7 +152,7 @@ class TimelinePosition(context: Context) {
 
     @Synchronized
     fun forget(widgets: IntArray) = stored.edit {
-        for (widget in widgets) for (key in listOf("step", "moved", "first", "count", "slots", "layout")) remove("$key-$widget")
+        for (widget in widgets) for (key in listOf("step", "moved", "first", "count", "slots", "layout", "moment")) remove("$key-$widget")
     }
 
     private fun pages(widget: Int): TimelinePages? {

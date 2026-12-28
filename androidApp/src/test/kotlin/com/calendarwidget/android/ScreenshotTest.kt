@@ -86,6 +86,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.plus
@@ -404,11 +405,13 @@ class ScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         checkNotNull(widgetId)
         val position = TimelinePosition(context)
+        val now = Instant.fromEpochMilliseconds(System.currentTimeMillis())
         val pages = TimelinePages.around(0, 5)
         val whole = RemoteViews(context.packageName, R.layout.widget_timeline)
         assertEquals("nothing is loaded yet", Move.MISSING, position.move(1, 1, 20))
         position.returnToNow(1)
-        assertTrue(position.update(1, 0, pages, whole))
+        assertTrue(position.update(1, 0, pages, now, whole))
+        assertEquals(now, position.drawnFor(1))
         assertEquals("may not be on the screen yet", Move.MISSING, position.move(1, 1, 20))
         position.returnToNow(1)
         SystemClock.sleep(1000)
@@ -417,8 +420,8 @@ class ScreenshotTest {
         assertEquals(Move.SLIDING, position.move(1, 1, 20))
         assertEquals(Move.SLIDING_NEAR_END, position.move(1, 1, 20))
         assertEquals(3, position.step(1))
-        assertFalse("drawn for another place", position.update(1, 2, TimelinePages.around(2, 5), whole))
-        assertTrue(position.update(1, 3, TimelinePages.around(3, 5), whole))
+        assertFalse("drawn for another place", position.update(1, 2, TimelinePages.around(2, 5), now, whole))
+        assertTrue(position.update(1, 3, TimelinePages.around(3, 5), now, whole))
         assertEquals("both have this page", Move.SLIDING_NEAR_END, position.move(1, 1, 20))
         assertEquals("only the newest has this one", Move.MISSING, position.move(1, 1, 20))
         assertTrue(position.returnToNow(1))

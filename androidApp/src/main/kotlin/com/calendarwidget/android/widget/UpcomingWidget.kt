@@ -171,6 +171,8 @@ data class WidgetData(
     /** What the clock that ticking countdowns go by showed at [now]. */
     val realtime: Long = SystemClock.elapsedRealtime(),
 ) {
+    fun at(moment: Instant) = copy(now = moment, realtime = realtime - (now - moment).inWholeMilliseconds)
+
     fun shown(view: WidgetView): List<CalendarEntry> = entries.filter(view.filter::matches)
 }
 
@@ -228,7 +230,7 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
             val entries = core.upcoming()
             val local = core.store.get()
             return WidgetData(
-                entries, Clock.System.now(), TimeZone.currentSystemDefault(),
+                entries, Instant.fromEpochMilliseconds(System.currentTimeMillis()), TimeZone.currentSystemDefault(),
                 local.place, local.forecast, SkyTheme.named(local.theme),
             )
         }
@@ -266,7 +268,7 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
             planned.remove(appWidgetId)?.cancel()
             planned[appWidgetId] = inBackground {
                 delay(wait)
-                refresh(context.applicationContext, intArrayOf(appWidgetId), reuse = REUSE_FOR)
+                refresh(context.applicationContext, intArrayOf(appWidgetId), sameMoment = true)
             }
         }
 
@@ -283,12 +285,16 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
             context: Context,
             appWidgetIds: IntArray,
             reuse: Duration = Duration.ZERO,
+            /** For the moment that the widget shows already, so that nothing in its timeline shifts. */
+            sameMoment: Boolean = false,
         ) = withContext(Dispatchers.Default) {
             oneAtATime.withLock {
                 if (appWidgetIds.isEmpty()) return@withLock
-                val data = loaded?.takeIf { Clock.System.now() - it.now < reuse } ?: load(context).also { loaded = it }
-                val manager = GlanceAppWidgetManager(context)
                 val position = TimelinePosition.get(context)
+                val moment = if (sameMoment) position.drawnFor(appWidgetIds.first()) else null
+                val data = loaded?.takeIf { if (moment != null) it.now == moment else Clock.System.now() - it.now < reuse }
+                    ?: load(context).let { if (moment != null) it.at(moment) else it }.also { loaded = it }
+                val manager = GlanceAppWidgetManager(context)
                 appWidgetIds.forEach { appWidgetId ->
                     val id = manager.getGlanceIdBy(appWidgetId)
                     val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
@@ -298,7 +304,7 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView,
                         val pages = pagesOf(context, view, sizes)
                         val views = widgetViews(context, data, view, sizes, id, pages)
                         // Again when an arrow was tapped in the meantime, because this would undo it.
-                    } while (!position.update(appWidgetId, view.step, pages, views))
+                    } while (!position.update(appWidgetId, view.step, pages, data.now, views))
                 }
             }
         }
