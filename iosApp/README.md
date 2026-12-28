@@ -20,5 +20,6 @@ Files that are added to these folders become part of the project by themselves.
 - `Localizable.strings` has the same keys as Android's `strings.xml`. Placeholders are written `%@`,
   and plurals are two keys that end in `_one` and `_other`.
 - Widgets on iPhone can't be swiped or scrolled. The arrows move the timeline by half its width,
-  and it returns to now a little over a minute after the last tap.
+  and it returns to now a little over a minute after the last tap. After a tap the widget shows the
+  same moment as before, so that it can reuse its pictures (`PictureFiles`) and iOS only slides them.
 - Sign-in opens a web page and returns to `calendarwidget://auth`, as on Android.

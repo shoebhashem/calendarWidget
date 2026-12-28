@@ -32,19 +32,35 @@ struct WidgetMemory {
 
     /// How many taps on the arrow the timeline is ahead of now.
     var step: Int {
-        get {
-            let moved = Date(timeIntervalSince1970: Self.defaults.double(forKey: "moved-\(family)"))
-            return Date().timeIntervalSince(moved) < Self.lookAhead ? Self.defaults.integer(forKey: "step-\(family)") : 0
-        }
+        get { isLookingAhead ? Self.defaults.integer(forKey: "step-\(family)") : 0 }
         nonmutating set {
             Self.defaults.set(newValue, forKey: "step-\(family)")
             Self.defaults.set(Date().timeIntervalSince1970, forKey: "moved-\(family)")
         }
     }
 
+    private var isLookingAhead: Bool {
+        let moved = Date(timeIntervalSince1970: Self.defaults.double(forKey: "moved-\(family)"))
+        return Date().timeIntervalSince(moved) < Self.lookAhead
+    }
+
+    /// The moments that were drawn the last time that no arrow was tapped, in order.
+    var drawn: [Date] {
+        get { (Self.defaults.array(forKey: "drawn-\(family)") as? [Double] ?? []).map(Date.init(timeIntervalSince1970:)) }
+        nonmutating set { Self.defaults.set(newValue.map(\.timeIntervalSince1970), forKey: "drawn-\(family)") }
+    }
+
+    /// The moment that the widget showed when an arrow was tapped. Nil when none was tapped just now.
+    var lookingAheadFrom: Date? {
+        guard isLookingAhead, let shown = drawn.last(where: { $0 <= .now }) else { return nil }
+        // iOS may be late with new ones, but not by this much.
+        return shown.timeIntervalSinceNow > -2 * 3600 ? shown : nil
+    }
+
     static func returnToNow() {
         for family in [WidgetFamily.systemSmall, .systemMedium, .systemLarge] {
             defaults.removeObject(forKey: "step-\(family)")
+            defaults.removeObject(forKey: "moved-\(family)")
         }
     }
 }

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One page for each place that the arrows can move the timeline to soon. They are loaded before the
+    tap, which then only has to choose one. Each page shows the second half of the one before, so the
+    two sliding together look like one timeline.
+-->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timeline_pages"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:animateFirstView="false"
+    android:inAnimation="@anim/timeline_in"
+    android:outAnimation="@anim/timeline_out">
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_1"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_2"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_3"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_4"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_5"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_6"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_7"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/timeline_slot_8"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</ViewFlipper>

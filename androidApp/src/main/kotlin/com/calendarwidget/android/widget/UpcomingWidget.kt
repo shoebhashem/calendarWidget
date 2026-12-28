@@ -5,9 +5,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.material3.ColorScheme
@@ -22,8 +24,6 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.ExperimentalGlanceApi
@@ -32,6 +32,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalGlanceId
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -43,6 +44,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
@@ -98,9 +100,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -154,9 +159,6 @@ private const val MAX_ROWS = 20
 
 private const val MAX_ON_TIMELINE = 60
 
-/** After this long the widget is back at now for sure, should [ReturnToNow] not have run. */
-private val LOOK_AHEAD_LIFETIME = 10.minutes
-
 private val REUSE_FOR = 15.minutes
 
 data class WidgetData(
@@ -177,8 +179,6 @@ data class WidgetView(
     val filter: EntryFilter = EntryFilter.ALL,
     /** How many taps on the arrow the timeline is ahead of now. */
     val step: Int = 0,
-    /** 1 or -1 when an arrow was tapped just now, so the timeline slides there. */
-    val moved: Int = 0,
     /** Null until the user opens or closes the list. */
     val list: Boolean? = null,
 )
@@ -204,17 +204,15 @@ private class WidgetLayout(val size: DpSize, view: WidgetView) {
 }
 
 /** The widget for one moment. */
-class UpcomingWidget(private val data: WidgetData, private val view: WidgetView) : GlanceAppWidget() {
+class UpcomingWidget(private val data: WidgetData, private val view: WidgetView, private val pages: TimelinePages) : GlanceAppWidget() {
     // The exact size, because the timeline is a picture made to fit.
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) =
-        provideContent { WidgetContent(data, view, LocalSize.current) }
+        provideContent { WidgetContent(data, view, pages, LocalSize.current) }
 
     companion object {
         val FILTER_KEY = stringPreferencesKey("filter")
-        val STEP_KEY = intPreferencesKey("step")
-        val STEP_SET_KEY = longPreferencesKey("step-set")
         val LIST_KEY = booleanPreferencesKey("list")
 
         private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -238,34 +236,44 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView)
         suspend fun refreshAll(context: Context) = refresh(context, widgetIds(context))
 
         /** Goes on when the screen that asked for it closes. */
-        fun refreshInBackground(context: Context) = inBackground { refreshAll(context) }
+        fun refreshInBackground(context: Context) {
+            inBackground { refreshAll(context) }
+        }
 
-        fun returnInBackground(context: Context) = inBackground { returnToNow(context) }
+        fun returnInBackground(context: Context) {
+            inBackground { returnToNow(context) }
+        }
 
-        private fun inBackground(block: suspend () -> Unit) {
+        private fun inBackground(block: suspend () -> Unit): Job =
             background.launch {
                 try {
                     block()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w("UpcomingWidget", "Drawing the widget failed", e)
                 }
             }
-        }
 
-        /** After a tap. */
-        suspend fun redraw(context: Context, id: GlanceId, moved: Int = 0) =
-            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), moved, reuse = REUSE_FOR)
+        /** After a tap on another button than the arrows. */
+        suspend fun redraw(context: Context, id: GlanceId) =
+            refresh(context, intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(id)), reuse = REUSE_FOR)
+
+        private val planned = HashMap<Int, Job>()
+
+        /** Replaces what was planned for this widget before, so that nothing is drawn while the arrows are still being tapped. */
+        fun redrawAfter(context: Context, appWidgetId: Int, wait: Duration = Duration.ZERO) = synchronized(planned) {
+            planned.remove(appWidgetId)?.cancel()
+            planned[appWidgetId] = inBackground {
+                delay(wait)
+                refresh(context.applicationContext, intArrayOf(appWidgetId), reuse = REUSE_FOR)
+            }
+        }
 
         /** Undoes taps on the arrows. */
         suspend fun returnToNow(context: Context) {
-            val manager = GlanceAppWidgetManager(context)
-            val ahead = widgetIds(context).filter { appWidgetId ->
-                val id = manager.getGlanceIdBy(appWidgetId)
-                val moved = (getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[STEP_KEY] ?: 0) > 0
-                if (moved) updateAppWidgetState(context, id) { it.remove(STEP_KEY) }
-                moved
-            }
-            refresh(context, ahead.toIntArray(), reuse = REUSE_FOR)
+            val position = TimelinePosition.get(context)
+            refresh(context, widgetIds(context).filter(position::returnToNow).toIntArray(), reuse = REUSE_FOR)
         }
 
         fun widgetIds(context: Context): IntArray =
@@ -274,32 +282,61 @@ class UpcomingWidget(private val data: WidgetData, private val view: WidgetView)
         suspend fun refresh(
             context: Context,
             appWidgetIds: IntArray,
-            moved: Int = 0,
             reuse: Duration = Duration.ZERO,
         ) = withContext(Dispatchers.Default) {
             oneAtATime.withLock {
                 if (appWidgetIds.isEmpty()) return@withLock
                 val data = loaded?.takeIf { Clock.System.now() - it.now < reuse } ?: load(context).also { loaded = it }
                 val manager = GlanceAppWidgetManager(context)
+                val position = TimelinePosition.get(context)
                 appWidgetIds.forEach { appWidgetId ->
                     val id = manager.getGlanceIdBy(appWidgetId)
                     val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
                     val sizes = manager.getAppWidgetSizes(id)
-                    val views = widgetViews(context, data, viewFrom(state).copy(moved = moved), sizes, id)
-                    AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
+                    do {
+                        val view = viewFrom(state, position.step(appWidgetId))
+                        val pages = pagesOf(context, view, sizes)
+                        val views = widgetViews(context, data, view, sizes, id, pages)
+                        // Again when an arrow was tapped in the meantime, because this would undo it.
+                    } while (!position.update(appWidgetId, view.step, pages, views))
                 }
             }
         }
     }
 }
 
-/** Puts the widget together, for each of the [sizes] it can have. */
+/** The pages of the timeline for a widget that can have these [sizes]. */
+fun pagesOf(context: Context, view: WidgetView, sizes: List<DpSize>): TimelinePages =
+    TimelinePages.around(view.step, TimelinePages.slots(context, sizes.map { DpSize(it.width, WidgetLayout(it, view).skyHeight) }))
+
+/**
+ * Puts the widget together, for each of the [sizes] it can have. Each on its own, because Glance
+ * then gives all of them the same layout, which [turnPage] needs to know.
+ */
 @OptIn(ExperimentalGlanceApi::class)
-suspend fun widgetViews(context: Context, data: WidgetData, view: WidgetView, sizes: List<DpSize>, id: GlanceId): RemoteViews =
-    UpcomingWidget(data, view).runComposition(context, id, sizes = sizes.distinct()).first()
+suspend fun widgetViews(
+    context: Context,
+    data: WidgetData,
+    view: WidgetView,
+    sizes: List<DpSize>,
+    id: GlanceId,
+    pages: TimelinePages = pagesOf(context, view, sizes),
+): RemoteViews {
+    val views = sizes.distinct().associateWith {
+        UpcomingWidget(data, view, pages).runComposition(context, id, sizes = listOf(it)).first()
+    }
+    return when {
+        views.size == 1 -> views.values.single()
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            RemoteViews(views.mapKeys { (size, _) -> SizeF(size.width.value, size.height.value) })
+        else -> RemoteViews(views.maxBy { it.key.width }.value, views.minBy { it.key.width }.value)
+    }
+}
 
 class UpcomingWidgetReceiver : AppWidgetProvider() {
     override fun onEnabled(context: Context) = RefreshWorker.redrawSoon(context)
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) = TimelinePosition.get(context).forget(appWidgetIds)
 
     override fun onDisabled(context: Context) = ReturnToNow.cancel(context)
 
@@ -332,29 +369,6 @@ class NextFilterAction : ActionCallback {
         }
 }
 
-/** The arrows. */
-class MoveAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        var moved = 0
-        updateAppWidgetState(context, glanceId) { state ->
-            val before = viewFrom(state).step
-            // Counted from what is stored, so that no tap is lost when tapping fast.
-            val step = (before + (parameters[BY] ?: 0)).coerceIn(0, parameters[LAST] ?: 0)
-            moved = step - before
-            if (moved == 0) return@updateAppWidgetState
-            state[UpcomingWidget.STEP_KEY] = step
-            state[UpcomingWidget.STEP_SET_KEY] = Clock.System.now().toEpochMilliseconds()
-        }
-        ReturnToNow.schedule(context)
-        if (moved != 0) UpcomingWidget.redraw(context, glanceId, moved)
-    }
-
-    companion object {
-        val BY = ActionParameters.Key<Int>("by")
-        val LAST = ActionParameters.Key<Int>("last")
-    }
-}
-
 class ShowListAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
         change(context, glanceId) { state -> state[UpcomingWidget.LIST_KEY] = parameters[SHOW] ?: true }
@@ -372,14 +386,8 @@ private suspend fun change(context: Context, id: GlanceId, block: (MutablePrefer
 internal fun filterFrom(name: String?): EntryFilter =
     EntryFilter.entries.firstOrNull { it.name == name } ?: EntryFilter.ALL
 
-private fun viewFrom(state: Preferences): WidgetView {
-    val movedAt = Instant.fromEpochMilliseconds(state[UpcomingWidget.STEP_SET_KEY] ?: 0)
-    return WidgetView(
-        filter = filterFrom(state[UpcomingWidget.FILTER_KEY]),
-        step = if (Clock.System.now() - movedAt < LOOK_AHEAD_LIFETIME) state[UpcomingWidget.STEP_KEY] ?: 0 else 0,
-        list = state[UpcomingWidget.LIST_KEY],
-    )
-}
+private fun viewFrom(state: Preferences, step: Int) =
+    WidgetView(filterFrom(state[UpcomingWidget.FILTER_KEY]), step, state[UpcomingWidget.LIST_KEY])
 
 private val White = ColorProvider(Color.White, Color.White)
 
@@ -399,7 +407,7 @@ private class WidgetColors(theme: SkyTheme) {
 }
 
 @Composable
-private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
+private fun WidgetContent(data: WidgetData, view: WidgetView, pages: TimelinePages, size: DpSize) {
     val context = LocalContext.current
     val text = AndroidEntryText(context)
     val layout = remember(size, view) { WidgetLayout(size, view) }
@@ -415,7 +423,7 @@ private fun WidgetContent(data: WidgetData, view: WidgetView, size: DpSize) {
     ) {
         Column(GlanceModifier.fillMaxSize()) {
             if (strip != null) {
-                Sky(data, strip, next, view, text, layout)
+                Sky(data, strip, next, view, pages, text, layout)
             }
             if (layout.bar) {
                 Bar(strip, view, layout.list, colors)
@@ -444,6 +452,7 @@ private fun Sky(
     strip: TimelineWindow,
     next: CalendarEntry?,
     view: WidgetView,
+    pages: TimelinePages,
     text: EntryText,
     layout: WidgetLayout,
 ) {
@@ -452,7 +461,7 @@ private fun Sky(
     val size = DpSize(layout.size.width, layout.skyHeight)
     val open = next?.let { openEntry(it) } ?: quickAdd()
     Box(GlanceModifier.fillMaxWidth().height(size.height).background(data.theme.night.top.color)) {
-        val timeline = remember(strip, view) { strip.views(context, view.step, view.moved) }
+        val timeline = remember(strip, view, pages) { strip.views(context, view.step, pages) }
         AndroidRemoteViews(timeline, GlanceModifier.fillMaxSize())
         Column(GlanceModifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, end = 8.dp)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -523,11 +532,13 @@ private fun Arrow(
     color: androidx.glance.unit.ColorProvider,
     faded: androidx.glance.unit.ColorProvider,
 ) {
+    val context = LocalContext.current
+    val widget = GlanceAppWidgetManager(context).getAppWidgetId(LocalGlanceId.current)
     val possible = view.step.coerceIn(0, strip.lastStep) + by in 0..strip.lastStep
     RoundButton(
         if (by > 0) R.drawable.ic_next else R.drawable.ic_prev,
         if (by > 0) R.string.widget_forward else R.string.widget_back,
-        actionRunCallback<MoveAction>(actionParametersOf(MoveAction.BY to by, MoveAction.LAST to strip.lastStep)),
+        actionSendBroadcast(ArrowTap.intent(context, widget, by, strip.lastStep)),
         if (possible) background else Transparent,
         if (possible) color else faded,
         size,

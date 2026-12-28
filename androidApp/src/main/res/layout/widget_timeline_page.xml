@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The timeline's picture, as wide as it needs to be. -->
+<!-- What the timeline shows after a number of taps on its arrows, as a picture. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/timeline_content"
+    android:id="@+id/timeline_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 

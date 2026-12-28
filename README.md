@@ -105,7 +105,8 @@ The `ScreenshotTest.store*` tests draw the pictures for the Play listing into
   Change a theme there, or add one as a new entry. `ThemeTest` fails when text gets hard to read.
 - **Drawing:** `TimelinePainter` draws the timeline for both the app and the widget. Each app
   has a small canvas for it (`AndroidSkyCanvas`, `IosSkyCanvas`). Widgets can't be
-  swiped sideways, so they move the timeline with arrows.
+  swiped sideways, so they move the timeline with arrows. On Android the next pages are in the
+  widget before the tap, which then only turns the page (`TimelineArrows.kt`).
 - **Icons:** picked from words in the title, in English and Swedish, in `EntryCategory.kt`.
 - **Sun** times are calculated on the phone. **Weather** comes from open-meteo.com, 16 days ahead,
   which is free for non-commercial use only. It gets a rounded position and nothing else.
