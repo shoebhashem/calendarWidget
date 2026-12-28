@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   test:
+    if: false # TEMPORARY
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -79,16 +80,26 @@ jobs:
               j = r.json()
               print("GET", path.split("?")[0].split("/")[0], r.status_code, [x.get("code") for x in j.get("errors", [])], "count", len(j.get("data", [])))
               return j.get("data", [])
+          import base64, plistlib
+          H = {"Authorization": "Bearer " + token}; U = "https://api.appstoreconnect.apple.com/v1/"
+          for p in requests.get(U + "profiles?limit=200&include=bundleId", headers=H).json()["data"]:
+              i = requests.get(U + "profiles/" + p["id"] + "/bundleId", headers=H).json()["data"]["attributes"]["identifier"]
+              print("profile", p["attributes"]["profileType"], p["attributes"]["profileState"], p["attributes"]["createdDate"], "ours" if "calendarwidget" in i else "other app")
+          certs = [c for c in requests.get(U + "certificates?limit=200", headers=H).json()["data"]]
+          for c in certs: print("certificate", c["attributes"]["certificateType"], "expires", c["attributes"]["expirationDate"], "name is cloud managed:", "cloud" in str(c["attributes"]).lower())
+          cert = [c for c in certs if c["attributes"]["certificateType"] in ("IOS_DISTRIBUTION", "DISTRIBUTION")][0]
           for b in get("bundleIds?limit=200"):
-              a = b["attributes"]
-              if "calendarwidget" in a["identifier"]:
-                  print("identifier", a["identifier"], a["platform"], "team matches", a.get("seedId") == e["TEAM"])
-                  print("  capabilities", [c["attributes"]["capabilityType"] for c in get("bundleIds/" + b["id"] + "/bundleIdCapabilities")])
-          for a in get("apps?limit=200"):
-              if "calendarwidget" in a["attributes"]["bundleId"]: print("app", a["attributes"]["bundleId"])
-          for c in get("certificates?limit=200"): print("certificate", c["attributes"]["certificateType"])
-          for c in get("profiles?limit=200"): print("profile", c["attributes"]["profileType"], c["attributes"]["profileState"])
-          get("devices?limit=1"); get("users?limit=1")
+              if "calendarwidget" not in b["attributes"]["identifier"]: continue
+              body = {"data": {"type": "profiles", "attributes": {"name": "Daysight check " + b["id"], "profileType": "IOS_APP_STORE"}, "relationships": {
+                  "bundleId": {"data": {"type": "bundleIds", "id": b["id"]}}, "certificates": {"data": [{"type": "certificates", "id": cert["id"]}]}}}}
+              r = requests.post(U + "profiles", headers=H, json=body); j = r.json()
+              print("test profile", b["attributes"]["identifier"], r.status_code, [(x.get("code"), x.get("title")) for x in j.get("errors", [])])
+              if r.status_code == 201:
+                  raw = base64.b64decode(j["data"]["attributes"]["profileContent"])
+                  ent = plistlib.loads(raw[raw.index(b"<?xml"):raw.index(b"</plist>") + 8])["Entitlements"]
+                  g = ent.get("com.apple.security.application-groups")
+                  print("  groups:", g if g is None else [x if "calendarwidget" in x else "other" for x in g])
+                  print("  removed again", requests.delete(U + "profiles/" + j["data"]["id"], headers=H).status_code)
           PY
           python check.py
 
