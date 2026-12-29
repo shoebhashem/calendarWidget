@@ -92,8 +92,14 @@ jobs:
           signing=(-allowProvisioningUpdates -authenticationKeyPath "$key"
             -authenticationKeyID "$APPSTORE_KEY_ID" -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID")
           xcodebuild archive -quiet -project iosApp/Daysight.xcodeproj -scheme Daysight \
-            -destination "generic/platform=iOS" -archivePath build/Daysight.xcarchive "${signing[@]}" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+            -destination "generic/platform=iOS" -archivePath build/Daysight.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          # Signing while archiving needs a registered iPhone, so only the export below signs for Apple.
+          # It takes the entitlements from this signature.
+          app=build/Daysight.xcarchive/Products/Applications/Daysight.app
+          for bundle in "$app"/PlugIns/*.appex "$app"; do
+            codesign --force --sign - --entitlements iosApp/Config/Daysight.entitlements "$bundle"
+          done
           cp iosApp/Config/ExportOptions.plist build/export.plist
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" build/export.plist
           xcodebuild -exportArchive -archivePath build/Daysight.xcarchive -exportPath build/export \
