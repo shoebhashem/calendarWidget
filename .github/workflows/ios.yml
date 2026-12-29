@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   test:
-    if: false # TEMPORARY
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -57,57 +56,12 @@ jobs:
           path: build/ios-screenshots
           retention-days: 14
 
-  # TEMPORARY: what can the Apple key do? Only reads, and prints no names.
-  keycheck:
-    runs-on: ubuntu-latest
-    steps:
-      - run: pip install -q pyjwt cryptography requests
-      - env:
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
-          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
-          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
-          KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
-        run: |
-          cat > check.py <<'PY'
-          import os, re, time, jwt, requests
-          e = {k: os.environ[k] for k in ("TEAM", "ISSUER", "KEY_ID", "KEY")}
-          print("format: team", bool(re.fullmatch(r"[A-Z0-9]{10}", e["TEAM"])), "issuer", bool(re.fullmatch(r"[0-9a-f-]{36}", e["ISSUER"])),
-                "key id", bool(re.fullmatch(r"[A-Z0-9]{10}", e["KEY_ID"])), "key", e["KEY"].startswith("-----BEGIN PRIVATE KEY-----"))
-          now = int(time.time())
-          token = jwt.encode({"iss": e["ISSUER"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, e["KEY"], "ES256", {"kid": e["KEY_ID"]})
-          def get(path):
-              r = requests.get("https://api.appstoreconnect.apple.com/v1/" + path, headers={"Authorization": "Bearer " + token}, timeout=30)
-              j = r.json()
-              print("GET", path.split("?")[0].split("/")[0], r.status_code, [x.get("code") for x in j.get("errors", [])], "count", len(j.get("data", [])))
-              return j.get("data", [])
-          U = "https://api.appstoreconnect.apple.com/v1/"
-          def q(path):
-              r = requests.get(U + path, headers={"Authorization": "Bearer " + token}, timeout=30)
-              if r.status_code != 200: print("GET", path.split("?")[0].split("/")[0], r.status_code, [(x.get("code"), x.get("title")) for x in r.json().get("errors", [])])
-              return r.json().get("data") or []
-          app = [a for a in q("apps?limit=200") if a["attributes"]["bundleId"] == "com.calendarwidget.daysight"][0]["id"]
-          for i in range(18):
-              builds = q("builds?filter[app]=" + app)
-              states = [(b["attributes"]["version"], b["attributes"]["processingState"]) for b in builds]
-              print(time.strftime("%T"), states, flush=True)
-              if states and all(x[1] != "PROCESSING" for x in states): break
-              if i < 17: time.sleep(30)
-          for b in builds:
-              d = q("builds/" + b["id"] + "/buildBetaDetail")
-              print("build", b["attributes"]["version"], "min iOS", b["attributes"]["minOsVersion"], d and d["attributes"]["internalBuildState"])
-          for g in q("apps/" + app + "/betaGroups"):
-              t = q("betaGroups/" + g["id"] + "/betaTesters")
-              print("group internal", g["attributes"]["isInternalGroup"], "gets all builds", g["attributes"].get("hasAccessToAllBuilds"),
-                    "testers", [(x["attributes"].get("inviteType"), x["attributes"].get("state")) for x in t])
-          PY
-          python check.py
-
   # Every merge to development goes to TestFlight, never to the public App Store.
   # Off until the repository variable TESTFLIGHT_UPLOAD is "true". One-time setup: see the README.
   testflight:
     name: Upload to TestFlight
-    # TEMPORARY: off while the build is checked.
-    if: false
+    needs: test
+    if: github.event_name == 'push' && vars.TESTFLIGHT_UPLOAD == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -148,14 +102,5 @@ jobs:
           done
           cp iosApp/Config/ExportOptions.plist build/export.plist
           /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" build/export.plist
-          # TEMPORARY: look at the signed app before it is uploaded.
-          sed 's/>upload</>export</' build/export.plist > build/look.plist
-          xcodebuild -exportArchive -archivePath build/Daysight.xcarchive -exportPath build/look \
-            -exportOptionsPlist build/look.plist "${signing[@]}"
-          mkdir build/ipa && unzip -q build/look/*.ipa -d build/ipa
-          for b in build/ipa/Payload/*.app build/ipa/Payload/*.app/PlugIns/*.appex; do
-            echo "SIGNED $b"; codesign -d --entitlements - "$b" 2>&1 | grep -A3 -E "group|get-task" || true
-          done
-          codesign -d --entitlements - build/ipa/Payload/*.app 2>/dev/null | grep -q group.com.calendarwidget.daysight
           xcodebuild -exportArchive -archivePath build/Daysight.xcarchive -exportPath build/export \
             -exportOptionsPlist build/export.plist "${signing[@]}"
