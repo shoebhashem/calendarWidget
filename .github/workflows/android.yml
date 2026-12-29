@@ -3,7 +3,7 @@ name: Android
 on:
   pull_request:
   push:
-    branches: [development]
+    branches: [development, main]
 
 permissions:
   contents: read
@@ -43,12 +43,17 @@ jobs:
           path: androidApp/build/screenshots
           retention-days: 14
 
-  # Every merge to development goes to Play's internal testing track, never to production.
+  # A merge to development goes to Play's internal testing track. A merge to main goes to the
+  # closed testing track. Nothing goes to production.
   # Off until the repository variable PLAY_UPLOAD is "true". One-time setup: see the README.
   play:
-    name: Upload to Google Play internal testing
+    name: Upload to Google Play ${{ github.ref_name == 'main' && 'closed testing' || 'internal testing' }}
     needs: build
     if: github.event_name == 'push' && vars.PLAY_UPLOAD == 'true'
+    # Play accepts one change at a time, so uploads from the two branches take turns.
+    concurrency:
+      group: play-upload
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -83,12 +88,21 @@ jobs:
           path: androidApp/build/outputs/bundle/release/*.aab
           retention-days: 14
       - name: Upload to Play
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
-          packageName: com.calendarwidget.android
-          releaseFiles: androidApp/build/outputs/bundle/release/androidApp-release.aab
-          releaseName: 1.0.${{ github.run_number }}
-          tracks: internal
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
           # "draft" while Play still counts the app as a draft; "completed" reaches testers right away.
-          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          # "alpha" is Google's name for the closed testing track that every app has from the start.
+          TRACKS: ${{ github.ref_name == 'main' && (vars.PLAY_CLOSED_TRACK || 'alpha') || 'internal' }}
+        run: |
+          code=0
+          scripts/play-upload.sh androidApp/build/outputs/bundle/release/androidApp-release.aab \
+            "1.0.${{ github.run_number }}" "$TRACKS" || code=$?
+          if [ "$code" = 3 ] && [ "$GITHUB_REF_NAME" = development ]; then
+            echo "::warning::Not uploaded, so that Google's review isn't interrupted. The next merge brings these changes too, or re-run this job after the review."
+          elif [ "$code" = 3 ]; then
+            echo "::error::Not uploaded, because Google is still reviewing an earlier version. Re-run this job after the review."
+            exit 1
+          else
+            exit "$code"
+          fi
