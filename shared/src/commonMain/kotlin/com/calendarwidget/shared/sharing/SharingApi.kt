@@ -16,6 +16,14 @@ interface SharingApi {
     /** Also declines a request. Removes everything shared in both directions. */
     suspend fun removeConnection(connectionId: String)
 
+    /**
+     * Removes the connection or request and stops new ones. With a [reason] the person is also
+     * reported to the developer. They aren't told about either.
+     */
+    suspend fun block(userId: String, reason: ReportReason?, note: String)
+    suspend fun unblock(userId: String)
+    suspend fun blocked(): List<BlockedPerson>
+
     suspend fun ownShares(userId: String): List<Share>
     suspend fun addShare(userId: String, viewerId: String, kind: ShareKind, calendarKey: String?, detail: ShareDetail)
     suspend fun updateShare(shareId: String, detail: ShareDetail)

@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.calendarwidget.android.calendarCore
+import com.calendarwidget.shared.sharing.BlockedPerson
+import com.calendarwidget.shared.sharing.ReportReason
 import com.calendarwidget.shared.sharing.Share
 import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
@@ -26,6 +28,7 @@ data class Account(val id: String, val email: String, val displayName: String = 
 data class PeopleState(
     val account: Account? = null,
     val shares: List<Share> = emptyList(),
+    val blocked: List<BlockedPerson> = emptyList(),
     val loading: Boolean = false,
     val failed: Boolean = false,
 )
@@ -70,6 +73,16 @@ class PeopleViewModel(app: Application) : AndroidViewModel(app) {
         reload()
     }
 
+    fun block(userId: String, reason: ReportReason?, note: String) = run {
+        core.sharing.block(userId, reason, note.trim())
+        reload()
+    }
+
+    fun unblock(userId: String) = run {
+        core.sharing.unblock(userId)
+        reload()
+    }
+
     fun setShareLevel(viewerId: String, kind: ShareKind, calendarKey: String?, level: ShareLevel) = run {
         core.setShareLevel(viewerId, kind, calendarKey, level)
         reload()
@@ -89,11 +102,12 @@ class PeopleViewModel(app: Application) : AndroidViewModel(app) {
         val account = state.value.account ?: return
         core.syncSharing()
         val shares = core.sharing.ownShares(account.id)
+        val blocked = core.sharing.blocked()
         val name = core.sharing.displayName(account.id)
         _state.update { current ->
             // The user may have signed out while this was loading.
             if (current.account?.id != account.id) current
-            else current.copy(account = account.copy(displayName = name), shares = shares)
+            else current.copy(account = account.copy(displayName = name), shares = shares, blocked = blocked)
         }
     }
 

@@ -1,18 +1,28 @@
 package com.calendarwidget.android.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -24,18 +34,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.calendarwidget.android.R
 import com.calendarwidget.shared.calendar.PhoneCalendar
 import com.calendarwidget.shared.levelFor
+import com.calendarwidget.shared.sharing.BlockedPerson
 import com.calendarwidget.shared.sharing.Connection
 import com.calendarwidget.shared.sharing.ConnectionStatus
+import com.calendarwidget.shared.sharing.ReportReason
 import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
 
@@ -47,6 +61,8 @@ interface PeopleActions {
     fun requestConnection(email: String)
     fun accept(connection: Connection)
     fun remove(connection: Connection)
+    fun block(connection: Connection, reason: ReportReason?, note: String)
+    fun unblock(person: BlockedPerson)
     fun open(connection: Connection)
     fun setShareLevel(connection: Connection, kind: ShareKind, calendarKey: String?, level: ShareLevel)
 }
@@ -94,6 +110,18 @@ fun PeopleScreen(
                 sentRequests.forEach { Text(it, Modifier.padding(vertical = 4.dp)) }
                 BodyText(stringResource(R.string.sent_request_body))
             }
+            if (state.blocked.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.blocked))
+                state.blocked.forEach { person ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(person.name, Modifier.weight(1f))
+                        TextButton(onClick = { actions.unblock(person) }, enabled = !state.loading) {
+                            Text(stringResource(R.string.unblock))
+                        }
+                    }
+                }
+            }
+            TermsLink(actions::openLink)
         }
     }
 }
@@ -120,6 +148,8 @@ private fun SignIn(actions: PeopleActions) {
         modifier = Modifier.padding(top = 24.dp),
     )
     BodyText(stringResource(R.string.people_intro_body), Modifier.padding(top = 8.dp, bottom = 24.dp))
+    BodyText(stringResource(R.string.terms_accept))
+    TermsLink(actions::openLink)
     Button(onClick = actions::signInWithGoogle, Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.sign_in_google))
     }
@@ -131,7 +161,14 @@ private fun SignIn(actions: PeopleActions) {
 }
 
 @Composable
+private fun TermsLink(onOpen: (String) -> Unit) {
+    val link = stringResource(R.string.terms_link)
+    TextButton(onClick = { onOpen(link) }, Modifier.padding(vertical = 8.dp)) { Text(stringResource(R.string.terms)) }
+}
+
+@Composable
 private fun RequestRow(connection: Connection, actions: PeopleActions) {
+    var blocking by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(connection.name, style = MaterialTheme.typography.titleMedium)
         connection.email?.takeIf { it != connection.name }?.let { BodyText(it) }
@@ -140,7 +177,79 @@ private fun RequestRow(connection: Connection, actions: PeopleActions) {
             Button(onClick = { actions.accept(connection) }) { Text(stringResource(R.string.accept)) }
             TextButton(onClick = { actions.remove(connection) }) { Text(stringResource(R.string.decline)) }
         }
+        TextButton(onClick = { blocking = true }) { Text(stringResource(R.string.block_or_report)) }
     }
+    if (blocking) {
+        BlockDialog(connection.name, { reason, note -> actions.block(connection, reason, note) }, { blocking = false })
+    }
+}
+
+/** Blocks someone, and reports them too when the box is ticked. */
+@Composable
+fun BlockDialog(name: String, onBlock: (ReportReason?, String) -> Unit, onDismiss: () -> Unit) {
+    var form by remember { mutableStateOf(ReportForm()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.block_question, name)) },
+        text = { BlockForm(form, { form = it }) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onBlock(form.reason.takeIf { form.report }, form.note) }) {
+                Text(stringResource(if (form.report) R.string.block_and_report else R.string.block))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+data class ReportForm(
+    val report: Boolean = false,
+    val reason: ReportReason = ReportReason.OFFENSIVE,
+    val note: String = "",
+)
+
+@Composable
+fun BlockForm(form: ReportForm, onChange: (ReportForm) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        Text(stringResource(R.string.block_body))
+        FormRow(Modifier.toggleable(form.report, role = Role.Checkbox) { onChange(form.copy(report = it)) }) {
+            Checkbox(checked = form.report, onCheckedChange = null)
+            Text(stringResource(R.string.report_too))
+        }
+        if (!form.report) return@Column
+        Column(Modifier.selectableGroup()) {
+            ReportReason.entries.forEach { option ->
+                val selected = option == form.reason
+                FormRow(Modifier.selectable(selected, role = Role.RadioButton) { onChange(form.copy(reason = option)) }) {
+                    RadioButton(selected = selected, onClick = null)
+                    Text(stringResource(reasonLabel(option)))
+                }
+            }
+        }
+        OutlinedTextField(
+            value = form.note,
+            onValueChange = { onChange(form.copy(note = it.take(1000))) },
+            label = { Text(stringResource(R.string.report_note)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun FormRow(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@StringRes
+private fun reasonLabel(reason: ReportReason): Int = when (reason) {
+    ReportReason.OFFENSIVE -> R.string.report_offensive
+    ReportReason.HARASSMENT -> R.string.report_harassment
+    ReportReason.SPAM -> R.string.report_spam
+    ReportReason.OTHER -> R.string.report_other
 }
 
 @Composable
@@ -179,6 +288,7 @@ fun ConnectionScreen(
     onBack: () -> Unit,
 ) {
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var blocking by rememberSaveable { mutableStateOf(false) }
     SubScreen(title = stringResource(R.string.share_with, connection.name), onBack = onBack) {
         Status(state, actions::refresh)
         BodyText(stringResource(R.string.share_intro))
@@ -214,6 +324,19 @@ fun ConnectionScreen(
         OutlinedButton(onClick = { confirmRemove = true }, Modifier.padding(top = 40.dp)) {
             Text(stringResource(R.string.remove_connection))
         }
+        OutlinedButton(onClick = { blocking = true }, Modifier.padding(top = 8.dp)) {
+            Text(stringResource(R.string.block_or_report))
+        }
+    }
+    if (blocking) {
+        BlockDialog(
+            name = connection.name,
+            onBlock = { reason, note ->
+                actions.block(connection, reason, note)
+                onBack()
+            },
+            onDismiss = { blocking = false },
+        )
     }
     if (confirmRemove) {
         ConfirmDialog(

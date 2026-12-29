@@ -13,8 +13,10 @@ import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
 import com.calendarwidget.shared.model.EntryKind
 import com.calendarwidget.shared.model.EntrySource
+import com.calendarwidget.shared.sharing.BlockedPerson
 import com.calendarwidget.shared.sharing.Connection
 import com.calendarwidget.shared.sharing.ConnectionStatus
+import com.calendarwidget.shared.sharing.ReportReason
 import com.calendarwidget.shared.sharing.Share
 import com.calendarwidget.shared.sharing.ShareDetail
 import com.calendarwidget.shared.sharing.ShareKind
@@ -167,6 +169,7 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
             Share("s1", "u2", ShareKind.BIRTHDAYS, null, ShareDetail.FULL),
             Share("s2", "u2", ShareKind.EVENTS, "work", ShareDetail.BUSY),
         ),
+        blocked = listOf(BlockedPerson("u4", "Charlie Ros", "charlie@example.com")),
     )
 
     override fun setFilter(filter: EntryFilter) = Unit
@@ -180,6 +183,8 @@ object Samples : UpcomingActions, PeopleActions, SettingsActions {
     override fun editBirthday(id: String) = Unit
     override fun deleteBirthday(id: String) = Unit
     override fun openInCalendar(entry: CalendarEntry) = Unit
+    override fun block(connection: Connection, reason: ReportReason?, note: String) = Unit
+    override fun unblock(person: BlockedPerson) = Unit
     override fun signInWithGoogle() = Unit
     override fun signInWithApple() = Unit
     override fun refresh() = Unit

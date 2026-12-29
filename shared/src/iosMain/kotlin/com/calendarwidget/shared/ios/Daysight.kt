@@ -8,6 +8,8 @@ import com.calendarwidget.shared.data.LocalStore
 import com.calendarwidget.shared.levelFor
 import com.calendarwidget.shared.model.isLeapYear
 import com.calendarwidget.shared.model.maxDayOfMonth
+import com.calendarwidget.shared.sharing.BlockedPerson
+import com.calendarwidget.shared.sharing.ReportReason
 import com.calendarwidget.shared.sharing.Share
 import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
@@ -168,6 +170,16 @@ object Daysight {
     /** Also declines a request. */
     @Throws(Exception::class)
     suspend fun removeConnection(id: String) = core.sharing.removeConnection(id)
+
+    /** Also reports the person when there is a [reason]. */
+    @Throws(Exception::class)
+    suspend fun block(userId: String, reason: ReportReason?, note: String) = core.sharing.block(userId, reason, note.trim())
+
+    @Throws(Exception::class)
+    suspend fun unblock(userId: String) = core.sharing.unblock(userId)
+
+    @Throws(Exception::class)
+    suspend fun blocked(): List<BlockedPerson> = core.sharing.blocked()
 
     /** Without a [calendarKey] it's about the birthdays. */
     @Throws(Exception::class)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,12 +55,15 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.test.core.app.ApplicationProvider
 import com.calendarwidget.android.ui.AppTheme
 import com.calendarwidget.android.ui.BirthdayScreen
+import com.calendarwidget.android.ui.BlockDialog
+import com.calendarwidget.android.ui.BlockForm
 import com.calendarwidget.android.ui.ConnectionScreen
 import com.calendarwidget.android.ui.EventScreen
 import com.calendarwidget.android.ui.PeopleScreen
 import com.calendarwidget.android.ui.PeopleState
 import com.calendarwidget.android.ui.QuickAddSheet
 import com.calendarwidget.android.ui.QuickAddState
+import com.calendarwidget.android.ui.ReportForm
 import com.calendarwidget.android.ui.SettingsScreen
 import com.calendarwidget.android.ui.UpcomingScreen
 import com.calendarwidget.android.ui.UpcomingState
@@ -232,6 +236,15 @@ class ScreenshotTest {
     @Test
     fun connection() = screen("connection") {
         ConnectionScreen(Samples.connections[1], Samples.people, Samples.calendars, Samples) { }
+    }
+
+    @Test
+    fun block() = screen("block") { BlockDialog("Kim Lind", { _, _ -> }, {}) }
+
+    // Without its dialog: a text field inside a dialog never settles in these tests.
+    @Test
+    fun report() = screen("report") {
+        Surface { BlockForm(ReportForm(report = true, note = "Rude event titles"), {}, Modifier.padding(24.dp)) }
     }
 
     @Test

@@ -25,6 +25,24 @@ data class Connection(
     val name: String get() = displayName.ifBlank { email.orEmpty() }
 }
 
+/** Someone the user has blocked. Neither can send the other a request. */
+@Serializable
+data class BlockedPerson(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String,
+    val email: String? = null,
+) {
+    val name: String get() = displayName.ifBlank { email.orEmpty() }
+}
+
+/** Why someone is reported. The backend knows them by [key]. */
+enum class ReportReason(val key: String) {
+    OFFENSIVE("offensive"),
+    HARASSMENT("harassment"),
+    SPAM("spam"),
+    OTHER("other"),
+}
+
 @Serializable
 enum class ShareKind {
     @SerialName("events") EVENTS,

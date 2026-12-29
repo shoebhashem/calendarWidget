@@ -52,7 +52,9 @@ import com.calendarwidget.android.widget.UpcomingWidget
 import com.calendarwidget.android.widget.UpcomingWidgetReceiver
 import com.calendarwidget.shared.model.CalendarEntry
 import com.calendarwidget.shared.model.EntryFilter
+import com.calendarwidget.shared.sharing.BlockedPerson
 import com.calendarwidget.shared.sharing.Connection
+import com.calendarwidget.shared.sharing.ReportReason
 import com.calendarwidget.shared.sharing.ShareKind
 import com.calendarwidget.shared.sharing.ShareLevel
 import com.calendarwidget.shared.sky.Place
@@ -168,6 +170,9 @@ private fun Activity.App(upcoming: UpcomingViewModel, people: PeopleViewModel) {
         override fun requestConnection(email: String) = people.requestConnection(email)
         override fun accept(connection: Connection) = people.acceptConnection(connection.id)
         override fun remove(connection: Connection) = people.removeConnection(connection.id)
+        override fun block(connection: Connection, reason: ReportReason?, note: String) =
+            people.block(connection.userId, reason, note)
+        override fun unblock(person: BlockedPerson) = people.unblock(person.userId)
         override fun open(connection: Connection) = nav.navigate("connection/${connection.id}")
         override fun setShareLevel(connection: Connection, kind: ShareKind, calendarKey: String?, level: ShareLevel) =
             people.setShareLevel(connection.userId, kind, calendarKey, level)

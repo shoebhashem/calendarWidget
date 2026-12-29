@@ -49,6 +49,25 @@ class SupabaseSharingApi(private val client: SupabaseClient) : SharingApi {
         db.from("connections").delete { filter { eq("id", connectionId) } }
     }
 
+    override suspend fun block(userId: String, reason: ReportReason?, note: String) {
+        db.rpc(
+            "block_user",
+            buildJsonObject {
+                put("target", userId)
+                if (reason != null) {
+                    put("report_reason", reason.key)
+                    put("report_note", note)
+                }
+            },
+        )
+    }
+
+    override suspend fun unblock(userId: String) {
+        db.rpc("unblock_user", buildJsonObject { put("target", userId) })
+    }
+
+    override suspend fun blocked(): List<BlockedPerson> = db.rpc("get_blocked").decodeList()
+
     override suspend fun ownShares(userId: String): List<Share> =
         db.from("shares").select(Columns.list("id", "viewer_id", "kind", "calendar_key", "detail")) {
             filter { eq("owner_id", userId) }

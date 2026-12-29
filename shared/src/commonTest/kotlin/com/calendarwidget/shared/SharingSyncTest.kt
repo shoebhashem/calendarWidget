@@ -8,8 +8,10 @@ import com.calendarwidget.shared.calendar.PhoneEvent
 import com.calendarwidget.shared.data.LocalStore
 import com.calendarwidget.shared.data.TextFile
 import com.calendarwidget.shared.model.Birthday
+import com.calendarwidget.shared.sharing.BlockedPerson
 import com.calendarwidget.shared.sharing.Connection
 import com.calendarwidget.shared.sharing.ConnectionStatus
+import com.calendarwidget.shared.sharing.ReportReason
 import com.calendarwidget.shared.sharing.Share
 import com.calendarwidget.shared.sharing.ShareDetail
 import com.calendarwidget.shared.sharing.ShareKind
@@ -172,6 +174,9 @@ private class FakeApi : SharingApi {
     override suspend fun requestConnection(email: String) = Unit
     override suspend fun acceptConnection(connectionId: String) = Unit
     override suspend fun removeConnection(connectionId: String) = Unit
+    override suspend fun block(userId: String, reason: ReportReason?, note: String) = Unit
+    override suspend fun unblock(userId: String) = Unit
+    override suspend fun blocked() = emptyList<BlockedPerson>()
     override suspend fun ownShares(userId: String) = shares.toList()
     override suspend fun addShare(
         userId: String,
