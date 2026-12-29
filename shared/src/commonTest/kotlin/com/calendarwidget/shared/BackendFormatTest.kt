@@ -1,6 +1,7 @@
 package com.calendarwidget.shared
 
 import com.calendarwidget.shared.backend.backendJson
+import com.calendarwidget.shared.sharing.BlockedPerson
 import com.calendarwidget.shared.sharing.Connection
 import com.calendarwidget.shared.sharing.ConnectionStatus
 import com.calendarwidget.shared.sharing.SharedEvent
@@ -28,5 +29,13 @@ class BackendFormatTest {
         )
         assertEquals(ConnectionStatus.ACCEPTED, connection.status)
         assertEquals("sam@example.com", connection.name)
+    }
+
+    @Test
+    fun readsBlockedPerson() {
+        val person = backendJson.decodeFromString<BlockedPerson>(
+            """{"user_id":"2","display_name":"Sam Berg","email":"sam@example.com"}""",
+        )
+        assertEquals("Sam Berg", person.name)
     }
 }
