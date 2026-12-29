@@ -107,8 +107,8 @@ jobs:
   # Off until the repository variable TESTFLIGHT_UPLOAD is "true". One-time setup: see the README.
   testflight:
     name: Upload to TestFlight
-    # TEMPORARY: off while the key is checked.
-    if: false
+    # TEMPORARY: also on this pull request.
+    if: vars.TESTFLIGHT_UPLOAD == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
